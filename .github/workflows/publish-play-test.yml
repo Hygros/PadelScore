@@ -676,7 +676,7 @@ jobs:
           print("Mobile closed-test release was published.")
           PYTHON
 
-      - name: Create GitHub prerelease
+      - name: Create GitHub release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -751,7 +751,7 @@ jobs:
           fi
 
           tag="v${version_name}-play-${WEAR_VERSION_CODE}-${MOBILE_VERSION_CODE}"
-          title="PadelScore ${version_name} Closed-Test Build"
+          title="PadelScore ${version_name}"
 
           release_directory="${RUNNER_TEMP}/padelscore-github-release"
           mkdir -p "${release_directory}"
@@ -780,7 +780,7 @@ jobs:
           notes_file="${release_directory}/release-notes.md"
 
           cat > "${notes_file}" <<EOF
-          ## PadelScore ${version_name} Closed-Test Build
+          ## PadelScore ${version_name}
 
           ### Builds
 
@@ -799,7 +799,6 @@ jobs:
 
           The attached AAB files are included for release archiving.
 
-          This is a prerelease build for testing.
           EOF
 
           if gh release view \
@@ -819,15 +818,13 @@ jobs:
             --repo "${GITHUB_REPOSITORY}" \
             --target "${GITHUB_SHA}" \
             --title "${title}" \
-            --notes-file "${notes_file}" \
-            --prerelease \
-            --latest=false
+            --notes-file "${notes_file}"
 
           gh release view "${tag}" \
             --repo "${GITHUB_REPOSITORY}" \
             --json tagName,name,isPrerelease,isDraft,url
 
-          echo "GitHub prerelease created successfully."
+          echo "GitHub release created successfully."
           echo "Tag: ${tag}"
 
       - name: Upload published bundles as workflow artifacts
