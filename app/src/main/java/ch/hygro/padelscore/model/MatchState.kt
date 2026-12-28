@@ -54,5 +54,7 @@ data class MatchState(
     val startedAtEpochMillis: Long = 0L,
     val finishedAtEpochMillis: Long? = null,
     val averageHeartRate: Int? = null,
-    val pointHistory: List<GamePoint> = emptyList()
+    val pointHistory: List<GamePoint> = emptyList(),
+    val pausedAtEpochMillis: Long? = null,
+    val pausedDurationMillis: Long = 0L
 )

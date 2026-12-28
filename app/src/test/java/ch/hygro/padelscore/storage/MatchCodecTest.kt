@@ -226,7 +226,9 @@ class MatchCodecTest {
             startedAtEpochMillis = 1700000000000L,
             finishedAtEpochMillis = 1700003600000L,
             averageHeartRate = 142,
-            pointHistory = listOf(point)
+            pointHistory = listOf(point),
+            pausedAtEpochMillis = 1700001000000L,
+            pausedDurationMillis = 45_000L
         )
 
         val encoded = matchRepository.encodeState(state)
@@ -254,6 +256,8 @@ class MatchCodecTest {
         assertNull(decodedMinimal.tieBreakFirstServingTeam)
         assertNull(decodedMinimal.finishedAtEpochMillis)
         assertNull(decodedMinimal.averageHeartRate)
+        assertNull(decodedMinimal.pausedAtEpochMillis)
+        assertEquals(0L, decodedMinimal.pausedDurationMillis)
         assertEquals(listOf(expectedSetResult), decodedMinimal.completedSets)
     }
 
@@ -275,7 +279,8 @@ class MatchCodecTest {
             averageHeartRate = null,
             maximumHeartRate = null,
             steps = 0L,
-            stoppedState = null
+            stoppedState = null,
+            pausedDurationMillis = 45_000L
         )
 
         val encoded = encodeEntryViaHistoryRepo(entry)

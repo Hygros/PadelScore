@@ -38,7 +38,8 @@ import ch.hygro.padelscore.presentation.theme.PadelScoreTheme
 fun ExitMatchScreen(
     onContinueMatch: () -> Unit,
     onBackToHome: () -> Unit,
-    onEndAndSave: (() -> Unit)? = null
+    onEndAndSave: (() -> Unit)? = null,
+    onPauseMatch: (() -> Unit)? = null
 ) {
     val columnState = rememberTransformingLazyColumnState()
     val transformationSpec = rememberTransformationSpec()
@@ -119,6 +120,27 @@ fun ExitMatchScreen(
                             minFontSize = 8.sp,
                             maxLines = 1
                         )
+                    }
+
+                    if (onPauseMatch != null) {
+                        Button(
+                            modifier = Modifier
+                                .fillMaxWidth(if (isRound) 0.84f else 0.88f)
+                                .height(48.dp),
+                            contentPadding = CompactButtonContentPadding,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = ColorPrimary,
+                                contentColor = Color.White
+                            ),
+                            onClick = onPauseMatch
+                        ) {
+                            AutoSizeText(
+                                text = stringResource(R.string.pause_match),
+                                maxFontSize = 12.sp,
+                                minFontSize = 8.sp,
+                                maxLines = 1
+                            )
+                        }
                     }
 
                     if (onEndAndSave != null) {

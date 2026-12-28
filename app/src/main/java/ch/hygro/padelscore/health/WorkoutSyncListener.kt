@@ -1,10 +1,15 @@
 package ch.hygro.padelscore.health
 
 import android.util.Log
+import ch.hygro.padelscore.model.PlayerNames
+import ch.hygro.padelscore.storage.PlayerNamesRepository
 import ch.hygro.padelscore.storage.SettingsRepository
 import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.wearable.CapabilityInfo
+import com.google.android.gms.wearable.DataEvent
+import com.google.android.gms.wearable.DataEventBuffer
+import com.google.android.gms.wearable.DataMapItem
 import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.WearableListenerService
 import org.json.JSONArray
@@ -82,6 +87,26 @@ class WorkoutSyncListener : WearableListenerService() {
                 }
             }
         } catch (e: Exception) { Log.e("WorkoutSyncListener", "Sync deferred; local workouts retained", e) }
+    }
+
+    override fun onDataChanged(dataEvents: DataEventBuffer) {
+        for (event in dataEvents) {
+            if (event.type != DataEvent.TYPE_CHANGED) continue
+            if (event.dataItem.uri.path != PlayerNamesRepository.PATH) continue
+            val dataMap = DataMapItem.fromDataItem(event.dataItem).dataMap
+            try {
+                PlayerNamesRepository(applicationContext).setNames(
+                    PlayerNames.sanitized(
+                        us1 = dataMap.getString(PlayerNamesRepository.KEY_US_1) ?: "",
+                        us2 = dataMap.getString(PlayerNamesRepository.KEY_US_2) ?: "",
+                        opponent1 = dataMap.getString(PlayerNamesRepository.KEY_OPPONENT_1) ?: "",
+                        opponent2 = dataMap.getString(PlayerNamesRepository.KEY_OPPONENT_2) ?: ""
+                    )
+                )
+            } catch (e: Exception) {
+                Log.w("WorkoutSyncListener", "Could not store player names", e)
+            }
+        }
     }
 
     override fun onCapabilityChanged(info: CapabilityInfo) {

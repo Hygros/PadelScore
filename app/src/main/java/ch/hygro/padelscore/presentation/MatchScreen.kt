@@ -35,6 +35,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.AmbientMode
@@ -44,19 +46,24 @@ import androidx.wear.compose.material3.Text
 import ch.hygro.padelscore.R
 import ch.hygro.padelscore.billing.SupporterBillingState
 import ch.hygro.padelscore.health.FitnessTrackingService
+import ch.hygro.padelscore.logic.MatchCorrection
+import ch.hygro.padelscore.logic.MatchPause
 import ch.hygro.padelscore.logic.PadelScoreEngine
 import ch.hygro.padelscore.logic.ServeCalculator
 import ch.hygro.padelscore.minigame.PadelPongScreen
 import ch.hygro.padelscore.model.MatchHistoryEntry
 import ch.hygro.padelscore.model.MatchPhase
 import ch.hygro.padelscore.model.MatchState
+import ch.hygro.padelscore.model.PlayerNames
 import ch.hygro.padelscore.model.PlayerSlot
+import ch.hygro.padelscore.model.PointStake
 import ch.hygro.padelscore.model.ServiceCourt
 import ch.hygro.padelscore.model.Team
 import ch.hygro.padelscore.presentation.theme.ColorTeamOpponent
 import ch.hygro.padelscore.presentation.theme.ColorTeamUs
 import ch.hygro.padelscore.storage.MatchHistoryRepository
 import ch.hygro.padelscore.storage.MatchRepository
+import ch.hygro.padelscore.storage.PlayerNamesRepository
 import ch.hygro.padelscore.storage.SettingsRepository
 import ch.hygro.padelscore.vibration.HapticFeedbackManager
 import kotlinx.coroutines.Dispatchers
@@ -103,12 +110,19 @@ fun PadelScoreContent(
     val settingsRepository = remember(context) {
         SettingsRepository(context.applicationContext)
     }
+    val playerNamesRepository = remember(context) {
+        PlayerNamesRepository(context.applicationContext)
+    }
+    val playerNames by playerNamesRepository.names.collectAsState()
     val initialSnapshot = remember { matchRepository.loadSnapshot() }
     val initialState = initialSnapshot.currentState
 
     var matchState by remember { mutableStateOf(initialState) }
+    val initialPaused = initialState.pausedAtEpochMillis != null &&
+        !PadelScoreEngine.isMatchFinished(initialState)
+    var showPaused by remember { mutableStateOf(initialPaused) }
     var showResumePrompt by remember {
-        mutableStateOf(!resumeFromOngoing && hasRunningSavedMatch(initialState))
+        mutableStateOf(!resumeFromOngoing && hasRunningSavedMatch(initialState) && !initialPaused)
     }
     var showConfiguration by remember {
         mutableStateOf(
@@ -131,13 +145,18 @@ fun PadelScoreContent(
     var showSettings by remember { mutableStateOf(false) }
     var showPadelPong by remember { mutableStateOf(false) }
     var showServerCorrection by remember { mutableStateOf(false) }
+    var showPointCorrection by remember { mutableStateOf(false) }
     var pendingFirstServerForUs by remember {
         mutableStateOf(initialState.nextServerForUs)
     }
     var pendingFirstServerForOpponent by remember {
         mutableStateOf(initialState.nextServerForOpponent)
     }
-    var draftConfiguration by remember { mutableStateOf(initialState.configuration) }
+    var draftConfiguration by remember(settingsRepository) {
+        mutableStateOf(
+            settingsRepository.lastMatchConfiguration.value ?: initialState.configuration
+        )
+    }
     val bodySensorPermissionsLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
         onResult = { permissions: Map<String, Boolean> ->
@@ -169,7 +188,7 @@ fun PadelScoreContent(
     val deleteMatchFailedMessage = stringResource(R.string.delete_match_failed)
 
     fun addPoint(team: Team) {
-        if (PadelScoreEngine.isMatchFinished(matchState)) return
+        if (PadelScoreEngine.isMatchFinished(matchState) || matchState.pausedAtEpochMillis != null) return
 
         val now = SystemClock.elapsedRealtime()
         if (now - lastAcceptedPointAtMillis < POINT_INPUT_LOCK_MILLIS) {
@@ -224,11 +243,19 @@ fun PadelScoreContent(
         )
     }
 
+    // Pausing is not a scoring action; keep its accumulated time when undoing a point.
+    fun restoreHistoryState(restored: MatchState): MatchState {
+        return restored.copy(
+            pausedAtEpochMillis = matchState.pausedAtEpochMillis,
+            pausedDurationMillis = matchState.pausedDurationMillis
+        )
+    }
+
     fun undoLastPoint() {
         if (history.isNotEmpty()) {
             lastAcceptedPointAtMillis = 0L
             showCourtChange = false
-            updateMatch(history.removeAt(history.lastIndex))
+            updateMatch(restoreHistoryState(history.removeAt(history.lastIndex)))
             hapticFeedbackManager.undo()
         }
     }
@@ -238,8 +265,9 @@ fun PadelScoreContent(
             matchState.startedAtEpochMillis <= 0L
         ) return
 
-        val stoppedState = matchState.copy(
-            finishedAtEpochMillis = System.currentTimeMillis(),
+        val now = System.currentTimeMillis()
+        val stoppedState = MatchPause.finalizePause(matchState, now).copy(
+            finishedAtEpochMillis = now,
             averageHeartRate = FitnessTrackingService.averageHeartRate
         )
 
@@ -265,6 +293,7 @@ fun PadelScoreContent(
         showCourtChange = false
         updateMatch(MatchState(configuration = stoppedState.configuration))
         showExitConfirmation = false
+        showPaused = false
         showResumePrompt = false
         showConfiguration = true
     }
@@ -277,6 +306,7 @@ fun PadelScoreContent(
         history.clear()
         updateMatch(MatchState(configuration = currentConfiguration))
         showExitConfirmation = false
+        showPaused = false
         showResumePrompt = false
         showConfiguration = true
     }
@@ -286,8 +316,9 @@ fun PadelScoreContent(
     val ambientModeEnabled by settingsRepository.ambientModeEnabled.collectAsState()
     val healthTrackingEnabled by settingsRepository.healthTrackingEnabled.collectAsState()
 
-    val isActiveMatch = !showConfiguration && !showResumePrompt &&
-            !showMatchHistory && !showSupporter && !showSettings && !showPadelPong && !matchFinished
+    val isActiveMatch = !showConfiguration && !showResumePrompt && !showPaused &&
+            !showMatchHistory && !showSupporter && !showSettings && !showPadelPong &&
+            !showPointCorrection && !matchFinished
     val isReducedDisplay = ambientModeEnabled && (
             isAmbientMode ||
                     (isActiveMatch && (activity as? MainActivity)?.wristLowered?.value == true)
@@ -320,6 +351,8 @@ fun PadelScoreContent(
         if (resumeFromOngoing) {
             if (hasRunningSavedMatch(matchState)) {
                 showResumePrompt = false
+                showPaused = matchState.pausedAtEpochMillis != null &&
+                    !PadelScoreEngine.isMatchFinished(matchState)
                 showConfiguration = false
                 showMatchHistory = false
                 showSupporter = false
@@ -348,13 +381,19 @@ fun PadelScoreContent(
     }
 
     val isMatchRunning = !showConfiguration && !showResumePrompt && !matchFinished && matchState.startedAtEpochMillis > 0L
-    LaunchedEffect(isMatchRunning, showResumePrompt, healthTrackingEnabled) {
+    val isPaused = matchState.pausedAtEpochMillis != null
+    LaunchedEffect(isMatchRunning, isPaused, showResumePrompt, healthTrackingEnabled) {
         if (isMatchRunning && healthTrackingEnabled) {
-            val missingPermissions = missingFitnessPermissions(context)
-            if (missingPermissions.isEmpty()) {
-                FitnessTrackingService.start(context, matchState.startedAtEpochMillis)
+            if (isPaused) {
+                FitnessTrackingService.pause(context)
             } else {
-                bodySensorPermissionsLauncher.launch(missingPermissions.toTypedArray())
+                val missingPermissions = missingFitnessPermissions(context)
+                if (missingPermissions.isEmpty()) {
+                    FitnessTrackingService.start(context, matchState.startedAtEpochMillis)
+                    FitnessTrackingService.resume(context)
+                } else {
+                    bodySensorPermissionsLauncher.launch(missingPermissions.toTypedArray())
+                }
             }
         } else if (!showResumePrompt || !healthTrackingEnabled) {
             FitnessTrackingService.stop(context)
@@ -366,21 +405,33 @@ fun PadelScoreContent(
         (activity as? MainActivity)?.setMatchQuietMode(isActiveMatch)
         onDispose { (activity as? MainActivity)?.setMatchQuietMode(false) }
     }
-    var ambientClock by remember { mutableStateOf(formatClock(context)) }
+    var elapsedNowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     ambientModeManager.AmbientTickEffect {
-        ambientClock = formatClock(context)
+        elapsedNowMillis = System.currentTimeMillis()
     }
-    // Keep the clock current in interactive mode, aligned to full minutes.
-    LaunchedEffect(isAmbientMode) {
-        if (Log.isLoggable(PADEL_INPUT_LOG_TAG, Log.DEBUG)) {
-            Log.d(PADEL_INPUT_LOG_TAG, "ambient=$isAmbientMode activeMatch=$isActiveMatch")
-        }
-        ambientClock = formatClock(context)
-        while (!isAmbientMode) {
-            delay((60_000L - System.currentTimeMillis() % 60_000L).milliseconds)
-            ambientClock = formatClock(context)
+    val elapsedTickerRunning = isActiveMatch &&
+        matchState.startedAtEpochMillis > 0L &&
+        matchState.pausedAtEpochMillis == null &&
+        !matchFinished
+    LaunchedEffect(elapsedTickerRunning, isReducedDisplay) {
+        elapsedNowMillis = System.currentTimeMillis()
+        if (!elapsedTickerRunning) return@LaunchedEffect
+        while (true) {
+            delay(if (isReducedDisplay) 15_000.milliseconds else 1_000.milliseconds)
+            elapsedNowMillis = System.currentTimeMillis()
         }
     }
+    val elapsedMillis = MatchPause.elapsedMillis(matchState, elapsedNowMillis)
+    val elapsedText = formatElapsedMatchTime(elapsedMillis)
+    val clockText = formatClock(context, elapsedNowMillis)
+    val centerTimerText = "$clockText · $elapsedText"
+    val elapsedMinutes = (elapsedMillis / 60_000L).coerceAtLeast(0L)
+    val reducedElapsedText = if (elapsedMinutes >= 60L) {
+        stringResource(R.string.hours_format, elapsedMinutes / 60L, elapsedMinutes % 60L)
+    } else {
+        stringResource(R.string.minutes_format, elapsedMinutes)
+    }
+    val reducedTimerText = "$clockText · $reducedElapsedText"
 
     if (showResumePrompt) {
         ResumeMatchScreen(
@@ -392,6 +443,7 @@ fun PadelScoreContent(
                 history.clear()
                 lastAcceptedPointAtMillis = 0L
                 updateMatch(MatchState(configuration = previousConfiguration))
+                showPaused = false
                 showResumePrompt = false
                 showConfiguration = true
             }
@@ -440,6 +492,11 @@ fun PadelScoreContent(
         BackHandler { showSettings = false }
         SettingsScreen(
             repository = settingsRepository,
+            isSupporterActive = supporterBillingState.isSupporterActive,
+            onOpenSupporter = {
+                showSupporter = true
+                onRefreshSupporterPurchases()
+            },
             onBack = { showSettings = false }
         )
         return
@@ -454,11 +511,13 @@ fun PadelScoreContent(
         StartScreen(
             initialConfiguration = draftConfiguration,
             onConfigurationChanged = { draftConfiguration = it },
-            isSupporterActive = supporterBillingState.isSupporterActive,
+            playerNames = playerNames,
             onStartMatch = { configuration ->
+                settingsRepository.setLastMatchConfiguration(configuration)
                 draftConfiguration = configuration
                 lastAcceptedPointAtMillis = 0L
                 history.clear()
+                showPaused = false
                 updateMatch(
                     MatchState(
                         configuration = configuration,
@@ -471,16 +530,47 @@ fun PadelScoreContent(
             onOpenHistory = {
                 showMatchHistory = true
             },
-            onOpenSupporter = {
-                showSupporter = true
-                onRefreshSupporterPurchases()
-            },
             onOpenSettings = {
                 showSettings = true
             },
             onOpenPadelPong = {
                 if (!hasRunningSavedMatch(matchState)) showPadelPong = true
             }
+        )
+        return
+    }
+
+    if (showPaused) {
+        // Keep the pause screen explicit: back does not accidentally resume the match.
+        BackHandler { }
+        val canEndMatch = !matchFinished && matchState.startedAtEpochMillis > 0L
+        PausedMatchScreen(
+            matchState = matchState,
+            onResume = {
+                updateMatch(MatchPause.resume(matchState, System.currentTimeMillis()))
+                showPaused = false
+            },
+            onEndAndSave = { if (canEndMatch) endAndSaveMatch() },
+            onDiscard = { resetMatch() }
+        )
+        return
+    }
+
+    if (showPointCorrection) {
+        val correctionEntries = MatchCorrection.revertTargets(matchState, history)
+        PointCorrectionScreen(
+            entries = correctionEntries,
+            onRevert = { entry ->
+                val remaining = MatchCorrection.historyAfterRevert(history, entry)
+                history.clear()
+                history.addAll(remaining)
+                lastAcceptedPointAtMillis = 0L
+                showCourtChange = false
+                showPointCorrection = false
+                updateMatch(MatchCorrection.restoredStateAfterRevert(matchState, entry))
+                hapticFeedbackManager.undo()
+            },
+            onBack = { showPointCorrection = false }
         )
         return
     }
@@ -493,13 +583,24 @@ fun PadelScoreContent(
     }
 
     if (showExitConfirmation) {
+        val canPauseOrEnd = !matchFinished && matchState.startedAtEpochMillis > 0L
         ExitMatchScreen(
             onContinueMatch = { showExitConfirmation = false },
             onBackToHome = { resetMatch() },
-            onEndAndSave = if (
-                !matchFinished && matchState.startedAtEpochMillis > 0L
-            ) {
+            onEndAndSave = if (canPauseOrEnd) {
                 { endAndSaveMatch() }
+            } else {
+                null
+            },
+            onPauseMatch = if (canPauseOrEnd) {
+                {
+                    val pausedState = MatchPause.pause(matchState, System.currentTimeMillis())
+                    if (pausedState.pausedAtEpochMillis != null) {
+                        updateMatch(pausedState)
+                        showExitConfirmation = false
+                        showPaused = true
+                    }
+                }
             } else {
                 null
             }
@@ -512,6 +613,7 @@ fun PadelScoreContent(
             firstServingTeam = matchState.servingTeam,
             firstServerForUs = pendingFirstServerForUs,
             firstServerForOpponent = pendingFirstServerForOpponent,
+            playerNames = playerNames,
             onFirstServerForUsChanged = {
                 pendingFirstServerForUs = it
             },
@@ -535,6 +637,7 @@ fun PadelScoreContent(
         ServerCorrectionScreen(
             servingTeam = matchState.servingTeam,
             servingPlayer = matchState.servingPlayer,
+            playerNames = playerNames,
             onPlayerSelected = { player: PlayerSlot ->
                 updateMatch(
                     PadelScoreEngine.correctServingPlayer(matchState, player)
@@ -569,7 +672,7 @@ fun PadelScoreContent(
                         return@MatchFinishedScreen
                     }
                     lastAcceptedPointAtMillis = 0L
-                    updateMatch(history.removeAt(history.lastIndex))
+                    updateMatch(restoreHistoryState(history.removeAt(history.lastIndex)))
                     hapticFeedbackManager.undo()
                 }
             },
@@ -578,6 +681,7 @@ fun PadelScoreContent(
                 history.clear()
                 lastAcceptedPointAtMillis = 0L
                 updateMatch(MatchState(configuration = previousConfiguration))
+                showPaused = false
                 showResumePrompt = false
                 showConfiguration = true
             }
@@ -614,6 +718,7 @@ fun PadelScoreContent(
         val serviceAssignment = ServeCalculator.serviceAssignment(matchState)
         val pointInputEnabled =
             serviceAssignment.court != ServiceCourt.RECEIVER_CHOICE
+        val serverName = playerNames.nameFor(serviceAssignment.player).ifBlank { null }
 
         fun selectServiceCourt(court: ServiceCourt) {
             updateMatch(PadelScoreEngine.selectDecidingPointCourt(matchState, court))
@@ -623,7 +728,6 @@ fun PadelScoreContent(
             modifier = Modifier.fillMaxWidth().weight(1f),
             teamName = stringResource(R.string.opponent_short),
             pointText = pointText(matchState, Team.OPPONENT),
-            games = matchState.opponentGames,
             sets = matchState.opponentSets,
             backgroundColor = ColorTeamOpponent,
             isServing = matchState.servingTeam == Team.OPPONENT,
@@ -637,24 +741,42 @@ fun PadelScoreContent(
             onServingPlayerLongClick = {
                 showServerCorrection = true
             },
-            onClick = { addPoint(Team.OPPONENT) }
+            onClick = { addPoint(Team.OPPONENT) },
+            playerNames = playerNames
         )
 
         Box(
-            modifier = Modifier.fillMaxWidth().height(48.dp),
+            modifier = Modifier.fillMaxWidth().height(52.dp),
             contentAlignment = Alignment.Center
         ) {
             CenterScoreArea(
                 modifier = Modifier.fillMaxSize().alpha(if (isReducedDisplay) 0f else 1f),
                 matchState = matchState,
                 showCourtChange = showCourtChange,
-                clockText = ambientClock,
+                clockText = centerTimerText,
                 canUndo = !isReducedDisplay && history.isNotEmpty(),
                 onUndo = { if (!isReducedDisplay) undoLastPoint() },
-                onReset = { if (!isReducedDisplay) showExitConfirmation = true }
+                onReset = { if (!isReducedDisplay) showExitConfirmation = true },
+                onScoreLongPress = if (!isReducedDisplay && history.isNotEmpty()) {
+                    { showPointCorrection = true }
+                } else {
+                    null
+                },
+                serverName = serverName
             )
             if (isReducedDisplay) {
-                Text(text = ambientClock, color = Color.White, fontSize = 12.sp)
+                if (PadelScoreEngine.pointStake(matchState) != PointStake.NONE) {
+                    Text(
+                        text = centerLabel(matchState, showCourtChange, serverName),
+                        color = centerLabelColor(matchState, showCourtChange),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2
+                    )
+                } else {
+                    Text(text = reducedTimerText, color = Color.White, fontSize = 12.sp)
+                }
             }
         }
 
@@ -662,7 +784,6 @@ fun PadelScoreContent(
             modifier = Modifier.fillMaxWidth().weight(1f),
             teamName = stringResource(R.string.our_team),
             pointText = pointText(matchState, Team.US),
-            games = matchState.ourGames,
             sets = matchState.ourSets,
             backgroundColor = ColorTeamUs,
             isServing = matchState.servingTeam == Team.US,
@@ -676,13 +797,14 @@ fun PadelScoreContent(
             onServingPlayerLongClick = {
                 showServerCorrection = true
             },
-            onClick = { addPoint(Team.US) }
+            onClick = { addPoint(Team.US) },
+            playerNames = playerNames
         )
     }
 }
 
-private fun formatClock(context: Context): String =
-    DateFormat.getTimeFormat(context).format(Date())
+private fun formatClock(context: Context, timeMillis: Long): String =
+    DateFormat.getTimeFormat(context).format(Date(timeMillis))
 
 private fun performScoreHapticFeedback(
     previousState: MatchState,
@@ -709,6 +831,12 @@ private fun performScoreHapticFeedback(
         }
         newState.totalPointsPlayed > previousState.totalPointsPlayed -> {
             if (scoringTeam == Team.US) manager.pointUs() else manager.pointOpponent()
+            val newStake = PadelScoreEngine.pointStake(newState)
+            if (newStake != PointStake.NONE &&
+                newStake != PadelScoreEngine.pointStake(previousState)
+            ) {
+                manager.pointStake(newStake)
+            }
         }
     }
 }

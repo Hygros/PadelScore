@@ -8,21 +8,62 @@ import ch.hygro.padelscore.R
 import ch.hygro.padelscore.logic.PadelScoreEngine
 import ch.hygro.padelscore.model.MatchPhase
 import ch.hygro.padelscore.model.MatchState
+import ch.hygro.padelscore.model.PlayerNames
+import ch.hygro.padelscore.model.PlayerSlot
+import ch.hygro.padelscore.model.PointStake
 import ch.hygro.padelscore.model.ScoringMode
 import ch.hygro.padelscore.model.Team
+import ch.hygro.padelscore.presentation.theme.ColorCourtChange
+import ch.hygro.padelscore.presentation.theme.ColorGamePoint
 import ch.hygro.padelscore.presentation.theme.ColorGoldenPoint
 import ch.hygro.padelscore.presentation.theme.ColorMatchLost
 import ch.hygro.padelscore.presentation.theme.ColorMatchWon
 import ch.hygro.padelscore.presentation.theme.ColorStarPoint
 
+/**
+ * Stakes (Game / Set / Match Point) replace the generic centre label unless a more
+ * specific scoring state such as Golden Point, Star Point or Advantage is already shown.
+ * Set and Match Point always win because they are more urgent than the mode label.
+ */
+private fun visibleStake(state: MatchState): PointStake {
+    val stake = PadelScoreEngine.pointStake(state)
+    if (stake == PointStake.GAME_POINT &&
+        (state.isGoldenPointActive || state.isStarPointActive || state.advantageTeam != null)
+    ) {
+        return PointStake.NONE
+    }
+    return stake
+}
+
 @Composable
-fun centerLabel(state: MatchState, showCourtChange: Boolean): String {
-    if (showCourtChange) return stringResource(R.string.change_sides_short)
+fun playerDisplayName(playerNames: PlayerNames, slot: PlayerSlot): String {
+    val custom = playerNames.nameFor(slot)
+    if (custom.isNotBlank()) return custom
+    return when (slot) {
+        PlayerSlot.US_1 -> stringResource(R.string.player_me)
+        PlayerSlot.US_2 -> stringResource(R.string.player_partner)
+        PlayerSlot.OPPONENT_1 -> stringResource(R.string.player_opponent_1)
+        PlayerSlot.OPPONENT_2 -> stringResource(R.string.player_opponent_2)
+    }
+}
+
+@Composable
+fun centerLabel(
+    state: MatchState,
+    showCourtChange: Boolean,
+    serverName: String? = null
+): String {
+    val stake = visibleStake(state)
+    if (showCourtChange && stake == PointStake.NONE) {
+        return stringResource(R.string.change_sides_short)
+    }
     return when {
         state.phase == MatchPhase.MATCH_FINISHED &&
                 state.ourSets > state.opponentSets -> stringResource(R.string.match_won)
         state.phase == MatchPhase.MATCH_FINISHED &&
                 state.opponentSets > state.ourSets -> stringResource(R.string.match_lost)
+        stake == PointStake.MATCH_POINT -> stringResource(R.string.match_point_short)
+        stake == PointStake.SET_POINT -> stringResource(R.string.set_point_short)
         state.phase == MatchPhase.MATCH_TIE_BREAK -> stringResource(R.string.match_tie_break)
         state.isTieBreak -> stringResource(R.string.tie_break)
         state.isStarPointActive -> stringResource(R.string.star_point_short)
@@ -30,7 +71,8 @@ fun centerLabel(state: MatchState, showCourtChange: Boolean): String {
         state.advantageTeam == Team.OPPONENT -> stringResource(R.string.advantage_opponent_short)
         state.advantageTeam == Team.US -> stringResource(R.string.advantage_us)
         state.opponentPoints == 3 && state.ourPoints == 3 -> deuceLabel(state)
-        else -> stringResource(R.string.games)
+        stake == PointStake.GAME_POINT -> stringResource(R.string.game_point_short)
+        else -> serverName ?: stringResource(R.string.games)
     }
 }
 
@@ -43,7 +85,12 @@ fun deuceLabel(state: MatchState): String {
     }
 }
 
-fun centerLabelColor(state: MatchState): Color {
+fun centerLabelColor(state: MatchState, showCourtChange: Boolean = false): Color {
+    val stake = visibleStake(state)
+    if (stake == PointStake.MATCH_POINT) return ColorMatchLost
+    if (stake == PointStake.SET_POINT) return ColorGoldenPoint
+    if (stake == PointStake.GAME_POINT) return ColorGamePoint
+    if (showCourtChange) return ColorCourtChange
     return when {
         state.phase == MatchPhase.MATCH_FINISHED &&
                 state.ourSets > state.opponentSets -> ColorMatchWon
@@ -128,6 +175,18 @@ fun matchHasStarted(state: MatchState): Boolean {
             state.totalPointsPlayed != 0 ||
             state.totalGamesPlayed != 0 ||
             state.phase == MatchPhase.MATCH_FINISHED
+}
+
+fun formatElapsedMatchTime(elapsedMillis: Long): String {
+    val totalSeconds = (elapsedMillis / 1000L).coerceAtLeast(0L)
+    val hours = totalSeconds / 3600L
+    val minutes = (totalSeconds % 3600L) / 60L
+    val seconds = totalSeconds % 60L
+    return if (hours > 0L) {
+        "%d:%02d:%02d".format(hours, minutes, seconds)
+    } else {
+        "%02d:%02d".format(minutes, seconds)
+    }
 }
 
 const val MAX_HISTORY_SIZE = 100

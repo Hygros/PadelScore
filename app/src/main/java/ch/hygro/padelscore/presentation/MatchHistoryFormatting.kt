@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import ch.hygro.padelscore.R
+import ch.hygro.padelscore.logic.MatchPause
 import ch.hygro.padelscore.model.MatchHistoryEntry
 import ch.hygro.padelscore.model.MatchPhase
 import ch.hygro.padelscore.model.Team
@@ -97,7 +98,11 @@ internal fun historyDateText(epochMillis: Long): String {
 
 @Composable
 internal fun historyDurationText(entry: MatchHistoryEntry): String {
-    val seconds = ((entry.finishedAtEpochMillis - entry.startedAtEpochMillis) / 1000L).coerceAtLeast(0L)
+    val seconds = (MatchPause.effectiveDurationMillis(
+        entry.startedAtEpochMillis,
+        entry.finishedAtEpochMillis,
+        entry.pausedDurationMillis
+    ) / 1000L)
     val hours = seconds / 3600L
     val minutes = (seconds % 3600L) / 60L
     return if (hours > 0L) stringResource(R.string.hours_format, hours, minutes)

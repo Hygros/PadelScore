@@ -4,7 +4,7 @@ title: Privacy Policy for Padel Score
 
 # Privacy Policy for Padel Score
 
-**Last updated: 5 November 2026**
+**Last updated: 28 December 2026**
 
 Padel Score is a Wear OS application for keeping score during padel matches. It can optionally record workout information on the watch and transfer match history, statistics and completed workouts to the PadelScore Sync companion app on a paired Android phone.
 
@@ -23,6 +23,8 @@ Padel Score:
 - stores match information locally on the Wear OS device;
 - can optionally record health and fitness information on the watch;
 - can optionally synchronise match history and statistics directly to a paired Android phone;
+- can optionally share an individual match summary or export the synced match history at the user's request through Android system dialogs;
+- can optionally store custom player names on the phone and mirror them to the paired watch;
 - can optionally transfer completed workout information directly to a paired Android phone;
 - can optionally write transferred workouts to Android Health Connect; and
 - can optionally use Google Play Billing for a one-time supporter purchase.
@@ -42,6 +44,8 @@ This may include:
 - early-stopped match state;
 - match start and end times;
 - match duration;
+- pause timestamps and accumulated paused duration used to calculate effective match time;
+- optional player names entered in the companion and mirrored to the watch;
 - numbers of points and games;
 - completed-match history; and
 - timestamps associated with matches.
@@ -101,7 +105,7 @@ When **Match history on phone** is enabled in the watch settings, the Wear OS ap
 
 Transferred match-history snapshots may include:
 
-- match identifiers, start and finish timestamps, and duration;
+- match identifiers, start and finish timestamps, and duration, including paused duration used to calculate effective play time;
 - match configuration (scoring mode, match format and set length);
 - set, tie-break and match tie-break scores, plus early-stop state where applicable;
 - rally-by-rally point history and total games and points played;
@@ -111,6 +115,16 @@ Transferred match-history snapshots may include:
 Per-match step counts included in match-history snapshots are used only for display within the companion app and are not exported to Health Connect.
 
 Users can disable **Match history on phone** in the watch settings at any time. Turning it off publishes a disabled snapshot that clears the synced match-history copy stored in the companion app.
+
+### Optional player names
+
+The companion app lets the user optionally enter names for the two players on each team. These names are stored in the companion app's private local storage and mirrored directly to the paired watch over the Google Play services Wearable Data Layer. On the watch they are stored in the app's private local storage and used only for local display, server selection and accessibility descriptions. Player names are not added to exported match history and are not sent to a developer-operated server. Clearing the fields and saving, clearing app data, or uninstalling an app removes or stops using the stored names.
+
+### Sharing and exporting from the companion app
+
+The companion app lets the user explicitly share a single match summary as text through Android's system share sheet or export the synced match history as a JSON file through Android's system file picker.
+
+These actions are initiated by the user for the selected match or file. Padel Score does not upload the shared text or exported file to a developer-operated server and the companion app does not request the Android Internet permission. The receiving app or the storage location chosen through the system file picker may process or store the exported information according to its own privacy practices. Exported files are stored outside the app's private storage in the location selected by the user and can be deleted by the user there.
 
 ### Workout synchronisation for Health Connect
 
@@ -221,7 +235,7 @@ Diagnostic information may still be recorded by Android, Wear OS, device manufac
 
 Android system backup is disabled for both the Wear OS app and the companion app.
 
-Padel Score does not back up match, workout or synchronisation information to a server operated by the developer.
+Padel Score does not back up match, workout or synchronisation information to a server operated by the developer. Match histories explicitly exported by the user are saved to the storage location chosen in Android's system file picker and remain under the user's control.
 
 Uninstalling an app normally removes the information stored in that app's private local storage. Records already written to Health Connect are managed separately by Health Connect and may remain until they are deleted through the companion app or Health Connect settings.
 

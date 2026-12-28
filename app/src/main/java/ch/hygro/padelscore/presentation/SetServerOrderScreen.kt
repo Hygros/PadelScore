@@ -32,6 +32,7 @@ import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
 import androidx.wear.compose.ui.tooling.preview.WearPreviewDevices
 import ch.hygro.padelscore.R
+import ch.hygro.padelscore.model.PlayerNames
 import ch.hygro.padelscore.model.PlayerSlot
 import ch.hygro.padelscore.model.Team
 import ch.hygro.padelscore.presentation.theme.ColorPrimary
@@ -44,7 +45,8 @@ fun SetServerOrderScreen(
     firstServerForOpponent: PlayerSlot,
     onFirstServerForUsChanged: (PlayerSlot) -> Unit,
     onFirstServerForOpponentChanged: (PlayerSlot) -> Unit,
-    onConfirm: () -> Unit
+    onConfirm: () -> Unit,
+    playerNames: PlayerNames = PlayerNames()
 ) {
     val columnState = rememberTransformingLazyColumnState()
     val transformationSpec = rememberTransformationSpec()
@@ -135,7 +137,7 @@ fun SetServerOrderScreen(
                 ) {
                     ServerSelectionRow(
                         label = stringResource(R.string.our_team),
-                        selectedLabel = playerLabel(firstServerForUs),
+                        selectedLabel = playerDisplayName(playerNames, firstServerForUs),
                         onClick = {
                             onFirstServerForUsChanged(firstServerForUs.teammate())
                         }
@@ -153,7 +155,7 @@ fun SetServerOrderScreen(
                 ) {
                     ServerSelectionRow(
                         label = stringResource(R.string.opponent_team),
-                        selectedLabel = playerLabel(firstServerForOpponent),
+                        selectedLabel = playerDisplayName(playerNames, firstServerForOpponent),
                         onClick = {
                             onFirstServerForOpponentChanged(firstServerForOpponent.teammate())
                         }
@@ -200,7 +202,8 @@ fun ServerCorrectionScreen(
     servingTeam: Team,
     servingPlayer: PlayerSlot,
     onPlayerSelected: (PlayerSlot) -> Unit,
-    onCancel: () -> Unit
+    onCancel: () -> Unit,
+    playerNames: PlayerNames = PlayerNames()
 ) {
     val columnState = rememberTransformingLazyColumnState()
     val transformationSpec = rememberTransformationSpec()
@@ -278,7 +281,7 @@ fun ServerCorrectionScreen(
                         onClick = { onPlayerSelected(otherPlayer) }
                     ) {
                         AutoSizeText(
-                            text = playerLabel(otherPlayer),
+                            text = playerDisplayName(playerNames, otherPlayer),
                             color = Color.White,
                             maxFontSize = 11.sp,
                             minFontSize = 8.sp,
@@ -384,16 +387,6 @@ private fun ServerChoice(
             fontWeight = FontWeight.Bold,
             maxLines = 1
         )
-    }
-}
-
-@Composable
-private fun playerLabel(player: PlayerSlot): String {
-    return when (player) {
-        PlayerSlot.US_1 -> stringResource(R.string.player_me)
-        PlayerSlot.US_2 -> stringResource(R.string.player_partner)
-        PlayerSlot.OPPONENT_1 -> stringResource(R.string.player_opponent_1)
-        PlayerSlot.OPPONENT_2 -> stringResource(R.string.player_opponent_2)
     }
 }
 

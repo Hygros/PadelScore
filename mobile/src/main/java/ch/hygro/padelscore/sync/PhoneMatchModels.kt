@@ -58,6 +58,7 @@ data class PhoneMatchHistoryEntry(
     val maximumHeartRate: Int?,
     val steps: Long?,
     val stoppedState: PhoneStoppedState?,
+    val pausedDurationMillis: Long = 0L,
     val scoringMode: String = "STAR_POINT",
     val matchFormat: String = "BEST_OF_THREE",
     val gamesRequiredToWinSet: Int = 6
@@ -103,6 +104,8 @@ object PhoneMatchHistoryParser {
             maximumHeartRate = maxHr,
             steps = steps,
             stoppedState = stoppedJson?.let { decodeStoppedState(it) },
+            pausedDurationMillis = json.optLong("pausedDurationMillis", 0L)
+                .coerceAtLeast(0L),
             scoringMode = configJson.optString("scoringMode", "STAR_POINT").ifBlank { "STAR_POINT" },
             matchFormat = configJson.optString("matchFormat", "BEST_OF_THREE").ifBlank { "BEST_OF_THREE" },
             gamesRequiredToWinSet = configJson.optInt("gamesRequiredToWinSet", 6)
@@ -249,8 +252,13 @@ object PhoneMatchHistoryParser {
     fun groupPointsByGame(points: List<PhoneGamePoint>): List<List<PhoneGamePoint>> =
         points.groupBy { it.setNumber to it.gameNumber }.values.toList()
 
-    fun durationHoursAndMinutes(startedAtEpochMillis: Long, finishedAtEpochMillis: Long): Pair<Long, Long> {
-        val seconds = ((finishedAtEpochMillis - startedAtEpochMillis) / 1000L).coerceAtLeast(0L)
+    fun durationHoursAndMinutes(
+        startedAtEpochMillis: Long,
+        finishedAtEpochMillis: Long,
+        pausedDurationMillis: Long = 0L
+    ): Pair<Long, Long> {
+        val seconds = (finishedAtEpochMillis - startedAtEpochMillis - pausedDurationMillis)
+            .coerceAtLeast(0L) / 1000L
         val hours = seconds / 3600L
         val minutes = (seconds % 3600L) / 60L
         return hours to minutes

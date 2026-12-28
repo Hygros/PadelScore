@@ -7,6 +7,7 @@ import ch.hygro.padelscore.model.MatchState
 import ch.hygro.padelscore.model.ScoringMode
 import ch.hygro.padelscore.model.ServiceCourt
 import ch.hygro.padelscore.model.Team
+import ch.hygro.padelscore.model.PlayerSlot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -303,17 +304,36 @@ class PadelScoreEngineTest {
         assertEquals(13, result.totalGamesPlayed)
         assertEquals(7, result.completedSets.first().opponentTieBreakPoints)
         assertEquals(3, result.completedSets.first().ourTieBreakPoints)
-        assertFalse(result.setOpeningServersConfirmed)
-        assertEquals(result, PadelScoreEngine.awardPoint(result, Team.US))
+        assertTrue(result.setOpeningServersConfirmed)
+        // The pair that did not begin serving the tie-break starts the next set.
+        assertEquals(Team.OPPONENT, result.servingTeam)
+        assertEquals(PlayerSlot.OPPONENT_1, result.servingPlayer)
+        assertEquals(PlayerSlot.OPPONENT_1, result.nextServerForOpponent)
+        assertEquals(PlayerSlot.US_2, result.nextServerForUs)
 
-        val confirmedState = PadelScoreEngine.configureSetOpeningServers(
-            state = result,
-            firstServerForUs = result.configuration.firstServerForUs,
-            firstServerForOpponent = result.configuration.firstServerForOpponent
-        )
-        val nextPointState = PadelScoreEngine.awardPoint(confirmedState, Team.US)
+        val nextPointState = PadelScoreEngine.awardPoint(result, Team.US)
         assertEquals(2, nextPointState.pointHistory.last().setNumber)
         assertEquals(14, nextPointState.pointHistory.last().gameNumber)
+    }
+
+    @Test
+    fun legacyPendingSetServerConfirmation_requiresExplicitConfirmation() {
+        val result = PadelScoreEngine.awardPoint(
+            tieBreakState(opponentPoints = 6, ourPoints = 3).copy(totalGamesPlayed = 12),
+            Team.OPPONENT
+        )
+        val legacyPending = result.copy(setOpeningServersConfirmed = false)
+
+        assertEquals(legacyPending, PadelScoreEngine.awardPoint(legacyPending, Team.US))
+
+        val confirmed = PadelScoreEngine.configureSetOpeningServers(
+            state = legacyPending,
+            firstServerForUs = PlayerSlot.US_2,
+            firstServerForOpponent = PlayerSlot.OPPONENT_2
+        )
+        assertEquals(PlayerSlot.OPPONENT_2, confirmed.servingPlayer)
+        assertEquals(PlayerSlot.OPPONENT_2, confirmed.nextServerForOpponent)
+        assertEquals(PlayerSlot.US_2, confirmed.nextServerForUs)
     }
 
     @Test

@@ -30,6 +30,7 @@ import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
 import androidx.wear.compose.ui.tooling.preview.WearPreviewDevices
 import ch.hygro.padelscore.R
+import ch.hygro.padelscore.logic.MatchPause
 import ch.hygro.padelscore.model.MatchConfiguration
 import ch.hygro.padelscore.model.MatchState
 import ch.hygro.padelscore.presentation.theme.ColorTeamUs
@@ -251,8 +252,11 @@ private fun matchDurationText(state: MatchState): String {
     if (state.startedAtEpochMillis <= 0L) return "--:--"
 
     val endTime = state.finishedAtEpochMillis ?: System.currentTimeMillis()
-    val durationSeconds = ((endTime - state.startedAtEpochMillis) / 1000L)
-        .coerceAtLeast(0L)
+    val durationSeconds = (MatchPause.effectiveDurationMillis(
+        state.startedAtEpochMillis,
+        endTime,
+        state.pausedDurationMillis
+    ) / 1000L)
     val hours = durationSeconds / 3600L
     val minutes = (durationSeconds % 3600L) / 60L
     val secs = durationSeconds % 60L

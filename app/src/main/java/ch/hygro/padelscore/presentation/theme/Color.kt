@@ -17,6 +17,7 @@ val ColorCourtChange = Color(0xFFFF9800)
 val ColorStarPoint = Color(0xFFFF9800)
 val ColorGoldenPoint = Color(0xFFFFD54F)
 val ColorServeIndicator = Color(0xFFFFD54F)
+val ColorGamePoint = Color(0xFF82B8FF)
 
 val ColorUndoButtonBgDisabled = Color(0xFF1B1B1B)
 val ColorUndoButtonBgEnabled = Color(0xFF3A3A3A)

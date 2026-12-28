@@ -1,11 +1,13 @@
 package ch.hygro.padelscore.storage
 
 import android.content.Context
-import androidx.core.content.edit
 import android.content.SharedPreferences
+import androidx.core.content.edit
+import ch.hygro.padelscore.model.MatchConfiguration
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONObject
 
 class SettingsRepository(context: Context) {
     private val prefs: SharedPreferences =
@@ -91,6 +93,23 @@ class SettingsRepository(context: Context) {
         _aodPromptSuppressed.value = suppressed
     }
 
+    private val _lastMatchConfiguration = MutableStateFlow(loadLastMatchConfiguration())
+    val lastMatchConfiguration: StateFlow<MatchConfiguration?> =
+        _lastMatchConfiguration.asStateFlow()
+
+    fun setLastMatchConfiguration(configuration: MatchConfiguration) {
+        val encoded = MatchJsonCodec.encodeConfiguration(configuration).toString()
+        prefs.edit(commit = true) { putString(KEY_LAST_MATCH_CONFIGURATION, encoded) }
+        _lastMatchConfiguration.value = configuration
+    }
+
+    private fun loadLastMatchConfiguration(): MatchConfiguration? {
+        val encoded = prefs.getString(KEY_LAST_MATCH_CONFIGURATION, null) ?: return null
+        return runCatching {
+            MatchJsonCodec.decodeConfiguration(JSONObject(encoded))
+        }.getOrNull()
+    }
+
     /**
      * Several screens create their own repository instance. Mirror external writes so a
      * change made by the Always-On prompt is visible in the match and settings screens.
@@ -119,5 +138,6 @@ class SettingsRepository(context: Context) {
         private const val KEY_HEALTH_SYNC = "health_sync_enabled"
         private const val KEY_MATCH_QUIET_MODE = "match_quiet_mode_enabled"
         private const val KEY_AOD_PROMPT_SUPPRESSED = "aod_prompt_suppressed"
+        private const val KEY_LAST_MATCH_CONFIGURATION = "last_match_configuration_json"
     }
 }

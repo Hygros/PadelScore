@@ -165,6 +165,8 @@ class MatchRepository internal constructor(
             .put("totalGamesPlayed", state.totalGamesPlayed)
             .put("startedAtEpochMillis", state.startedAtEpochMillis)
             .put("finishedAtEpochMillis", state.finishedAtEpochMillis)
+            .put("pausedAtEpochMillis", state.pausedAtEpochMillis)
+            .put("pausedDurationMillis", state.pausedDurationMillis)
             .put("averageHeartRate", state.averageHeartRate)
             .put("pointHistory", PointHistoryCodec.encode(state.pointHistory))
     }
@@ -251,7 +253,11 @@ class MatchRepository internal constructor(
             finishedAtEpochMillis = json.optLong("finishedAtEpochMillis", 0L)
                 .takeIf { it != 0L },
             averageHeartRate = json.optInt("averageHeartRate", 0).takeIf { it > 0 },
-            pointHistory = PointHistoryCodec.decode(json.optJSONArray("pointHistory"))
+            pointHistory = PointHistoryCodec.decode(json.optJSONArray("pointHistory")),
+            pausedAtEpochMillis = json.optLong("pausedAtEpochMillis", 0L)
+                .takeIf { it > 0L },
+            pausedDurationMillis = json.optLong("pausedDurationMillis", 0L)
+                .coerceAtLeast(0L)
         )
     }
 

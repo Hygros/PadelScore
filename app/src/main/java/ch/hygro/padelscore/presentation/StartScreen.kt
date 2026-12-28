@@ -3,11 +3,11 @@ package ch.hygro.padelscore.presentation
 import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,29 +24,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.ScreenScaffold
-import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
 import androidx.wear.compose.ui.tooling.preview.WearPreviewDevices
 import ch.hygro.padelscore.R
 import ch.hygro.padelscore.model.MatchConfiguration
 import ch.hygro.padelscore.model.MatchFormat
-import ch.hygro.padelscore.model.PlayerSlot
+import ch.hygro.padelscore.model.PlayerNames
 import ch.hygro.padelscore.model.ScoringMode
 import ch.hygro.padelscore.model.Team
 import ch.hygro.padelscore.presentation.theme.ColorPrimary
@@ -56,12 +54,11 @@ import ch.hygro.padelscore.presentation.theme.PadelScoreTheme
 @Composable
 fun StartScreen(
     initialConfiguration: MatchConfiguration,
-    isSupporterActive: Boolean,
     onStartMatch: (MatchConfiguration) -> Unit,
     onConfigurationChanged: (MatchConfiguration) -> Unit,
     onOpenHistory: () -> Unit,
-    onOpenSupporter: () -> Unit,
     onOpenSettings: () -> Unit,
+    playerNames: PlayerNames = PlayerNames(),
     onOpenPadelPong: () -> Unit = {}
 ) {
     var scoringMode by remember(initialConfiguration) {
@@ -110,6 +107,7 @@ fun StartScreen(
         }
         if (draft != initialConfiguration) onConfigurationChanged(draft)
     }
+
     val columnState = rememberTransformingLazyColumnState()
     val transformationSpec = rememberTransformationSpec()
     val isRound = LocalConfiguration.current.isScreenRound
@@ -135,12 +133,8 @@ fun StartScreen(
                             detectTapGestures(
                                 onTap = {
                                     val now = SystemClock.elapsedRealtime()
-
-                                    // Easter-Egg-Einstellungen
                                     val requiredTaps = 7
                                     val maxTapInterval = 300L
-
-                                    // Aufeinanderfolgende Tipps zählen
                                     secretTapCount = if (
                                         now - lastSecretTapMillis <= maxTapInterval
                                     ) {
@@ -148,10 +142,7 @@ fun StartScreen(
                                     } else {
                                         1
                                     }
-
                                     lastSecretTapMillis = now
-
-                                    // Minispiel nach sieben Tipps öffnen
                                     if (secretTapCount >= requiredTaps) {
                                         secretTapCount = 0
                                         onOpenPadelPong()
@@ -264,11 +255,7 @@ fun StartScreen(
                     ConfigurationField(
                         modifier = Modifier.weight(1f),
                         title = stringResource(R.string.first_server_us),
-                        value = if (firstServerForUs == PlayerSlot.US_1) {
-                            stringResource(R.string.player_me)
-                        } else {
-                            stringResource(R.string.player_partner)
-                        },
+                        value = playerDisplayName(playerNames, firstServerForUs),
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             firstServerForUs = firstServerForUs.teammate()
@@ -277,11 +264,7 @@ fun StartScreen(
                     ConfigurationField(
                         modifier = Modifier.weight(1f),
                         title = stringResource(R.string.first_server_opponent),
-                        value = if (firstServerForOpponent == PlayerSlot.OPPONENT_1) {
-                            stringResource(R.string.player_opponent_1)
-                        } else {
-                            stringResource(R.string.player_opponent_2)
-                        },
+                        value = playerDisplayName(playerNames, firstServerForOpponent),
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             firstServerForOpponent = firstServerForOpponent.teammate()
@@ -377,11 +360,11 @@ fun StartScreen(
                         ),
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onOpenSettings()
+                            onOpenHistory()
                         }
                     ) {
                         AutoSizeText(
-                            text = stringResource(R.string.settings),
+                            text = stringResource(R.string.matches_history),
                             maxFontSize = 11.sp,
                             minFontSize = 8.sp,
                             maxLines = 1
@@ -392,54 +375,30 @@ fun StartScreen(
 
             item {
                 val itemScope = this
-                Row(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth(if (isRound) 0.90f else 0.92f)
                         .transformedHeight(itemScope, transformationSpec)
-                        .padding(top = 1.dp, bottom = 1.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        .padding(top = 4.dp, bottom = 2.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     Button(
-                        modifier = Modifier.weight(1f).height(48.dp),
+                        modifier = Modifier.fillMaxWidth().height(40.dp),
+                        contentPadding = CompactButtonContentPadding,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = ColorSecondary,
-                            contentColor = Color.White
+                            containerColor = Color(0xFF1B1B1B),
+                            contentColor = Color(0xFFBDBDBD)
                         ),
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onOpenHistory()
+                            onOpenSettings()
                         }
                     ) {
                         AutoSizeText(
-                            text = stringResource(R.string.matches_history),
-                            maxFontSize = 10.sp,
-                            minFontSize = 7.sp,
-                            maxLines = 1
-                        )
-                    }
-
-                    Button(
-                        modifier = Modifier.weight(1f).height(48.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isSupporterActive) ColorPrimary else ColorSecondary,
-                            contentColor = if (isSupporterActive) Color(0xFF66E59A) else Color.White
-                        ),
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onOpenSupporter()
-                        }
-                    ) {
-                        AutoSizeText(
-                            text = if (isSupporterActive) {
-                                stringResource(R.string.supporter_active)
-                            } else {
-                                stringResource(R.string.supporter_inactive)
-                            },
-                            color = if (isSupporterActive) Color(0xFF66E59A) else Color.White,
-                            maxFontSize = 10.sp,
-                            minFontSize = 7.sp,
+                            text = stringResource(R.string.settings),
+                            color = Color(0xFFBDBDBD),
+                            maxFontSize = 9.5.sp,
+                            minFontSize = 8.sp,
                             maxLines = 1
                         )
                     }
@@ -493,22 +452,12 @@ private fun ConfigurationField(
     }
 }
 
-
-
 @Composable
 private fun matchFormatLabel(format: MatchFormat): String {
     return when (format) {
-        MatchFormat.ONE_SET -> {
-            stringResource(R.string.one_set)
-        }
-
-        MatchFormat.BEST_OF_THREE -> {
-            stringResource(R.string.best_of_three)
-        }
-
-        MatchFormat.TWO_SETS_AND_MATCH_TIE_BREAK -> {
-            stringResource(R.string.two_sets_match_tb)
-        }
+        MatchFormat.ONE_SET -> stringResource(R.string.one_set)
+        MatchFormat.BEST_OF_THREE -> stringResource(R.string.best_of_three)
+        MatchFormat.TWO_SETS_AND_MATCH_TIE_BREAK -> stringResource(R.string.two_sets_match_tb)
     }
 }
 
@@ -518,11 +467,9 @@ private fun StartScreenPreview() {
     PadelScoreTheme {
         StartScreen(
             initialConfiguration = MatchConfiguration.normalSet(),
-            isSupporterActive = false,
             onStartMatch = {},
             onConfigurationChanged = {},
             onOpenHistory = {},
-            onOpenSupporter = {},
             onOpenSettings = {}
         )
     }

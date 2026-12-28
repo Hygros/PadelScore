@@ -106,7 +106,8 @@ class MatchHistoryRepository internal constructor(
             averageHeartRate = averageHeartRate,
             maximumHeartRate = workouts.maximumHeartRateForMatch(state.startedAtEpochMillis),
             steps = workouts.stepsForMatch(state.startedAtEpochMillis),
-            stoppedState = if (endedEarly) state else null
+            stoppedState = if (endedEarly) state else null,
+            pausedDurationMillis = state.pausedDurationMillis
         )
         val updated = existingEntries
             .filterNot { it.matchId == entry.matchId }
@@ -206,6 +207,7 @@ class MatchHistoryRepository internal constructor(
         .put("averageHeartRate", entry.averageHeartRate ?: -1)
         .put("maximumHeartRate", entry.maximumHeartRate ?: -1)
         .put("steps", entry.steps ?: -1L)
+        .put("pausedDurationMillis", entry.pausedDurationMillis)
         .put(
             "stoppedState",
             entry.stoppedState?.let(encodeStoppedState)
@@ -237,7 +239,9 @@ class MatchHistoryRepository internal constructor(
             averageHeartRate = if (hr > 0) hr else null,
             maximumHeartRate = json.optInt("maximumHeartRate", -1).takeIf { it > 0 },
             steps = json.optLong("steps", -1L).takeIf { it >= 0L },
-            stoppedState = json.optJSONObject("stoppedState")?.let(decodeStoppedState)
+            stoppedState = json.optJSONObject("stoppedState")?.let(decodeStoppedState),
+            pausedDurationMillis = json.optLong("pausedDurationMillis", 0L)
+                .coerceAtLeast(0L)
         )
     }
 

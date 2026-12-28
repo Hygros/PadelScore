@@ -40,6 +40,7 @@ class FitnessTrackerManager internal constructor(
     private var acceptUpdates = false
     private var resumedSegment = false
     private var endingRequested = false
+    private var paused = false
     private var healthStepsOffset = 0L
 
     internal fun releaseCallback() {
@@ -65,6 +66,8 @@ class FitnessTrackerManager internal constructor(
     private val callback = object : ExerciseUpdateCallback {
         override fun onExerciseUpdateReceived(update: ExerciseUpdate) {
             if (!acceptUpdates) return
+            val ended = update.exerciseStateInfo.state.isEnded
+            if (paused && !ended) return
             averageHeartRate = update.latestMetrics.getData(DataType.HEART_RATE_BPM_STATS)?.average?.toInt() ?: averageHeartRate
             FitnessTrackingService.publishAverage(averageHeartRate)
             workoutRepository.updateAverage(averageHeartRate)
@@ -89,7 +92,7 @@ class FitnessTrackerManager internal constructor(
                 FitnessTrackingService.publishAverage(averageHeartRate)
             }
             // Signal only after all measurements in the terminal update were stored.
-            if (update.exerciseStateInfo.state.isEnded) {
+            if (ended) {
                 finalUpdate.complete(Unit)
                 if (!endingRequested) FitnessTrackingService.stop(context)
             }
@@ -106,6 +109,7 @@ class FitnessTrackerManager internal constructor(
         if (tracking) return@withLock
         finalUpdate = CompletableDeferred()
         endingRequested = false
+        paused = false
         resumedSegment = false
         val activeMatchId = workoutRepository.activeMatchId()
         healthStepsOffset = if (recoveryState.getLong("match_id", 0L) == activeMatchId) {
@@ -125,10 +129,11 @@ class FitnessTrackerManager internal constructor(
             ) {
                 // Re-attach to the already running exercise owned by this app without adding a new step offset.
                 resumedSegment = workoutRepository.recordedSampleAverage() != null
+                paused = recoveryState.getBoolean("owned_paused", false)
                 acceptUpdates = true
                 exerciseClient.setUpdateCallback(ContextCompat.getMainExecutor(context), callback)
                 tracking = true
-                stepSensor.start()
+                if (!paused) stepSensor.start()
                 Log.d("FitnessTracker", "Reattached to owned in-progress workout for match $activeMatchId")
                 return@withLock
             }
@@ -139,6 +144,7 @@ class FitnessTrackerManager internal constructor(
                 putLong("match_id", activeMatchId)
                 putLong("steps_offset", healthStepsOffset)
                 putBoolean("owned_active", true)
+                putBoolean("owned_paused", false)
             }
             val capabilities = withTimeoutOrNull(10_000L.milliseconds) { exerciseClient.getCapabilitiesAsync().await() }
                 ?: error("Health Services capabilities unavailable")
@@ -210,6 +216,36 @@ class FitnessTrackerManager internal constructor(
         }
     }
 
+    suspend fun pauseWorkout() = lifecycleMutex.withLock {
+        if (!tracking || paused) return@withLock
+        paused = true
+        stepSensor.stop()
+        recoveryState.edit { putBoolean("owned_paused", true) }
+        try {
+            withTimeoutOrNull(5_000L.milliseconds) { exerciseClient.pauseExerciseAsync().await() }
+                ?: Log.w("FitnessTracker", "Pause request timed out; keeping paused state locally")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("FitnessTracker", "Failed to pause exercise", e)
+        }
+    }
+
+    suspend fun resumeWorkout() = lifecycleMutex.withLock {
+        if (!tracking || !paused) return@withLock
+        try {
+            withTimeoutOrNull(5_000L.milliseconds) { exerciseClient.resumeExerciseAsync().await() }
+                ?: Log.w("FitnessTracker", "Resume request timed out")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("FitnessTracker", "Failed to resume exercise", e)
+        }
+        paused = false
+        recoveryState.edit { putBoolean("owned_paused", false) }
+        stepSensor.start()
+    }
+
     suspend fun stopWorkout() = lifecycleMutex.withLock {
         if (!tracking) return@withLock
         endingRequested = true
@@ -235,9 +271,13 @@ class FitnessTrackerManager internal constructor(
             Log.e("FitnessTracker", "Failed to stop workout", e)
         } finally {
             tracking = false
+            paused = false
             acceptUpdates = false
             stepSensor.stop()
-            recoveryState.edit { putBoolean("owned_active", false) }
+            recoveryState.edit {
+                putBoolean("owned_active", false)
+                putBoolean("owned_paused", false)
+            }
             withContext(NonCancellable) {
                 runCatching { kotlinx.coroutines.withTimeout(5_000L.milliseconds) { exerciseClient.clearUpdateCallbackAsync(callback).await() } }
                     .onFailure { Log.w("FitnessTracker", "Callback cleanup failed", it) }

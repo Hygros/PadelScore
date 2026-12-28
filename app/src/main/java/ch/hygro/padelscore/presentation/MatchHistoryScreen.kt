@@ -100,6 +100,36 @@ fun MatchHistoryScreen(
                     )
                 }
             }
+            if (entries.isNotEmpty()) {
+                item {
+                    val itemScope = this
+                    val wins = entries.count { it.stoppedState == null && it.weWon }
+                    val losses = entries.count { it.stoppedState == null && !it.weWon }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(if (isRound) 0.80f else 0.92f)
+                            .transformedHeight(itemScope, transformationSpec)
+                            .padding(bottom = 2.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        AutoSizeText(
+                            text = stringResource(
+                                R.string.history_summary_format,
+                                entries.size,
+                                wins,
+                                losses
+                            ),
+                            color = Color(0xFFBDBDBD),
+                            maxFontSize = 10.5.sp,
+                            minFontSize = 8.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            fallbackLines = 2
+                        )
+                    }
+                }
+            }
             if (entries.isEmpty()) {
                 item {
                     val itemScope = this

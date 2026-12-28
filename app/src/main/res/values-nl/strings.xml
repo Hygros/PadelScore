@@ -39,6 +39,14 @@
   <string name="match_tie_break_result">MTB %1$d:%2$d</string>
   <string name="sets_result">Sets %1$d:%2$d</string>
   <string name="played_matches">GESPEELDE WEDSTRIJDEN</string>
+  <string name="correct_points_title">PUNTEN CORRIGEREN</string>
+  <string name="correct_points_hint">Tik op een punt om dat en alle latere punten ongedaan te maken.</string>
+  <string name="point_number_format">PUNT %d</string>
+  <string name="revert_points">HERSTELLEN</string>
+  <string name="revert_points_message">Punt %d en alle latere punten ongedaan maken?</string>
+  <string name="history_summary_format">Wedstrijden: %1$d\nOverwinningen: %2$d · Nederlagen: %3$d</string>
+  <string name="match_paused">GEPAUZEERD</string>
+  <string name="pause_match">WEDSTRIJD PAUZEREN</string>
   <string name="no_matches_yet">NOG GEEN WEDSTRIJDEN</string>
   <string name="won">GEWONNEN</string>
   <string name="lost">VERLOREN</string>
@@ -71,6 +79,9 @@
   <string name="advantage_opponent_short">VOORD. TEG</string>
   <string name="golden_point_short">GOLDEN</string>
   <string name="star_point_short">STAR</string>
+  <string name="game_point_short">GAMEPOINT</string>
+  <string name="set_point_short">SETPOINT</string>
+  <string name="match_point_short">MATCHPOINT</string>
   <string name="change_sides_short">WISSEL</string>
   <string name="games_abbr">G %d</string>
   <string name="sets_abbr">S %d</string>
@@ -205,4 +216,9 @@
   <string name="watch_aod_status_off">Always-On horloge: Uit</string>
   <string name="watch_aod_status_unknown">Always-On horloge: Onbekend</string>
   <string name="aod_reminder_reenable">Always-On-herinnering opnieuw tonen</string>
+  <string name="more_options">MEER OPTIES</string>
+  <string name="less_options">MINDER OPTIES</string>
+  <string name="settings_section_match">WEDSTRIJD</string>
+  <string name="settings_section_display">WEERGAVE</string>
+  <string name="settings_section_health_sync">GEZONDHEID &amp; SYNC</string>
 </resources>

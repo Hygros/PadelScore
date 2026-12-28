@@ -29,6 +29,8 @@ class FitnessTrackingService : Service() {
         private const val CHANNEL_ID = "padel_workout_tracking"
         private const val NOTIFICATION_ID = 3307
         private const val ACTION_START = "ch.hygro.padelscore.health.START"
+        private const val ACTION_PAUSE = "ch.hygro.padelscore.health.PAUSE"
+        private const val ACTION_RESUME = "ch.hygro.padelscore.health.RESUME"
         private const val ACTION_DISCARD = "ch.hygro.padelscore.health.DISCARD"
         private const val ACTION_STOP = "ch.hygro.padelscore.health.STOP"
         private const val EXTRA_MATCH_START = "match_start_epoch_millis"
@@ -42,6 +44,14 @@ class FitnessTrackingService : Service() {
             val intent = Intent(context, FitnessTrackingService::class.java).setAction(ACTION_START)
                 .putExtra(EXTRA_MATCH_START, matchStartTimeMillis)
             ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun pause(context: Context) {
+            context.startService(Intent(context, FitnessTrackingService::class.java).setAction(ACTION_PAUSE))
+        }
+
+        fun resume(context: Context) {
+            context.startService(Intent(context, FitnessTrackingService::class.java).setAction(ACTION_RESUME))
         }
 
         fun discard(context: Context) {
@@ -128,6 +138,20 @@ class FitnessTrackingService : Service() {
                     android.widget.Toast.makeText(this,
                         "Health recording could not start. Check permissions and other workout apps.",
                         android.widget.Toast.LENGTH_LONG).show()
+                    stopSelf(command.startId)
+                }
+            }
+            ACTION_PAUSE -> {
+                if (workoutRepository.activeMatchId() > 0L && tracker.isTracking) {
+                    tracker.pauseWorkout()
+                } else if (!trackerIsRunning) {
+                    stopSelf(command.startId)
+                }
+            }
+            ACTION_RESUME -> {
+                if (workoutRepository.activeMatchId() > 0L && tracker.isTracking) {
+                    tracker.resumeWorkout()
+                } else if (!trackerIsRunning) {
                     stopSelf(command.startId)
                 }
             }

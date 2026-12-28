@@ -39,6 +39,14 @@
   <string name="match_tie_break_result">MTB %1$d:%2$d</string>
   <string name="sets_result">Set %1$d:%2$d</string>
   <string name="played_matches">PARTITE GIOCATE</string>
+  <string name="correct_points_title">CORREGGI PUNTI</string>
+  <string name="correct_points_hint">Tocca un punto per annullarlo insieme a tutti i successivi.</string>
+  <string name="point_number_format">PUNTO %d</string>
+  <string name="revert_points">RIPRISTINA</string>
+  <string name="revert_points_message">Annullare il punto %d e tutti i successivi?</string>
+  <string name="history_summary_format">Partite: %1$d\nVittorie: %2$d · Sconfitte: %3$d</string>
+  <string name="match_paused">IN PAUSA</string>
+  <string name="pause_match">METTI IN PAUSA</string>
   <string name="no_matches_yet">NESSUNA PARTITA</string>
   <string name="won">VINTA</string>
   <string name="lost">PERSA</string>
@@ -71,6 +79,9 @@
   <string name="advantage_opponent_short">VANT. AVV</string>
   <string name="golden_point_short">ORO</string>
   <string name="star_point_short">STAR</string>
+  <string name="game_point_short">PALLA GAME</string>
+  <string name="set_point_short">PALLA SET</string>
+  <string name="match_point_short">PALLA MATCH</string>
   <string name="change_sides_short">CAMBIO</string>
   <string name="games_abbr">G %d</string>
   <string name="sets_abbr">S %d</string>
@@ -205,4 +216,9 @@
   <string name="watch_aod_status_off">Always-On orologio: Disattivo</string>
   <string name="watch_aod_status_unknown">Always-On orologio: Sconosciuto</string>
   <string name="aod_reminder_reenable">Mostra di nuovo l\'avviso Always-On</string>
+  <string name="more_options">PIÙ OPZIONI</string>
+  <string name="less_options">MENO OPZIONI</string>
+  <string name="settings_section_match">PARTITA</string>
+  <string name="settings_section_display">SCHERMO</string>
+  <string name="settings_section_health_sync">SALUTE E SYNC</string>
 </resources>

@@ -10,17 +10,23 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
+import android.text.InputFilter
+import android.text.InputType
 import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.inputmethod.EditorInfo
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.concurrent.futures.await
 import androidx.core.content.edit
 import androidx.core.net.toUri
@@ -39,11 +45,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.text.DateFormat
+import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
+import org.json.JSONArray
 
 class MainActivity : ComponentActivity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -113,6 +121,24 @@ class MainActivity : ComponentActivity() {
         } else {
             status.text = getString(R.string.status_permission_denied)
         }
+    }
+
+    private val exportHistoryLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val raw = historyPreferences.getString("entries", "[]") ?: "[]"
+        val pretty = runCatching { JSONArray(raw).toString(2) }.getOrDefault(raw)
+        val exported = runCatching {
+            val output = contentResolver.openOutputStream(uri)
+                ?: error("Could not open export file")
+            output.use { it.write(pretty.toByteArray(Charsets.UTF_8)) }
+        }.isSuccess
+        Toast.makeText(
+            this,
+            getString(if (exported) R.string.export_history_success else R.string.export_history_failed),
+            Toast.LENGTH_SHORT
+        ).show()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -348,6 +374,8 @@ class MainActivity : ComponentActivity() {
         watchCard.addView(watchInstallStatus, spacedParams(dp(12)))
         container.addView(watchCard)
 
+        container.addView(buildPlayerNamesCard(), spacedParams(dp(14)))
+
         val privacyCard = card().apply {
             setPadding(dp(18), dp(16), dp(18), dp(18))
         }
@@ -449,6 +477,12 @@ class MainActivity : ComponentActivity() {
         listCard.addView(secondaryButton(getString(R.string.refresh_match_history)) {
             PhoneMatchHistory.request(applicationContext)
         }, spacedParams(dp(14)))
+        if (entries.isNotEmpty()) {
+            listCard.addView(secondaryButton(getString(R.string.export_match_history)) {
+                val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+                exportHistoryLauncher.launch("padelscore-history-$stamp.json")
+            }, spacedParams(dp(8)))
+        }
 
         matchesTabContainer.addView(listCard, spacedParams(dp(14)))
     }
@@ -471,7 +505,8 @@ class MainActivity : ComponentActivity() {
         val totalGames = entries.sumOf { it.totalGamesPlayed }
         val totalPoints = entries.sumOf { it.totalPointsPlayed }
         val totalSeconds = entries.sumOf {
-            ((it.finishedAtEpochMillis - it.startedAtEpochMillis) / 1000L).coerceAtLeast(0L)
+            ((it.finishedAtEpochMillis - it.startedAtEpochMillis - it.pausedDurationMillis) / 1000L)
+                .coerceAtLeast(0L)
         }
         val totalHours = totalSeconds / 3600L
         val totalMinutes = (totalSeconds % 3600L) / 60L
@@ -729,6 +764,10 @@ class MainActivity : ComponentActivity() {
             })
         }
         container.addView(headerCard, spacedParams(dp(12)))
+
+        container.addView(secondaryButton(getString(R.string.share_match)) {
+            shareMatch(entry)
+        }, spacedParams(dp(10)))
 
         // 2. Set & Tie-Break Breakdown Rows
         val scoreRows = buildScoreRows(entry)
@@ -999,6 +1038,82 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun buildPlayerNamesCard(): LinearLayout {
+        val names = PhonePlayerNames.load(this)
+        val card = card().apply {
+            setPadding(dp(18), dp(16), dp(18), dp(18))
+        }
+        card.addView(TextView(this).apply {
+            text = getString(R.string.player_names_title)
+            textSize = 18f
+            setTextColor(Color.rgb(24, 32, 40))
+            setTypeface(typeface, Typeface.BOLD)
+        })
+        card.addView(TextView(this).apply {
+            text = getString(R.string.player_names_summary)
+            textSize = 14f
+            setTextColor(Color.rgb(91, 101, 111))
+            setPadding(0, dp(3), 0, dp(4))
+        })
+        val us1 = addPlayerNameField(card, getString(R.string.player_name_us1), names.us1)
+        val us2 = addPlayerNameField(card, getString(R.string.player_name_us2), names.us2)
+        val opponent1 = addPlayerNameField(card, getString(R.string.player_name_opp1), names.opponent1)
+        val opponent2 = addPlayerNameField(card, getString(R.string.player_name_opp2), names.opponent2)
+        val status = bodyText("")
+        card.addView(primaryButton(getString(R.string.save_player_names)) {
+            val updated = PhonePlayerNames.save(
+                this,
+                PhonePlayerNames.Names(
+                    us1 = us1.text.toString(),
+                    us2 = us2.text.toString(),
+                    opponent1 = opponent1.text.toString(),
+                    opponent2 = opponent2.text.toString()
+                )
+            )
+            us1.setText(updated.us1)
+            us2.setText(updated.us2)
+            opponent1.setText(updated.opponent1)
+            opponent2.setText(updated.opponent2)
+            status.text = getString(R.string.player_names_sync_pending)
+            scope.launch {
+                val sent = withContext(Dispatchers.IO) {
+                    runCatching { PhonePlayerNames.publish(applicationContext, updated) }.isSuccess
+                }
+                status.text = getString(
+                    if (sent) R.string.player_names_saved else R.string.player_names_sync_failed
+                )
+            }
+        }, spacedParams(dp(14)))
+        card.addView(status, spacedParams(dp(8)))
+        card.addView(bodyText(getString(R.string.player_names_privacy)), spacedParams(dp(8)))
+        return card
+    }
+
+    private fun addPlayerNameField(container: LinearLayout, label: String, value: String): EditText {
+        container.addView(TextView(this).apply {
+            text = label
+            textSize = 13f
+            setTextColor(Color.rgb(76, 86, 96))
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(0, dp(10), 0, dp(2))
+        })
+        val input = EditText(this).apply {
+            setText(value)
+            hint = label
+            textSize = 16f
+            setTextColor(Color.rgb(18, 28, 38))
+            setHintTextColor(Color.rgb(150, 160, 170))
+            maxLines = 1
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+            imeOptions = EditorInfo.IME_ACTION_NEXT
+            filters = arrayOf(InputFilter.LengthFilter(PhonePlayerNames.MAX_LENGTH))
+            setSingleLine(true)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+        }
+        container.addView(input)
+        return input
+    }
+
     private fun buildScoreRows(entry: PhoneMatchHistoryEntry): List<Triple<String, String, String>> {
         val stopped = entry.stoppedState
         return buildList {
@@ -1134,7 +1249,8 @@ class MainActivity : ComponentActivity() {
     private fun formatDuration(entry: PhoneMatchHistoryEntry): String {
         val (hours, minutes) = PhoneMatchHistoryParser.durationHoursAndMinutes(
             entry.startedAtEpochMillis,
-            entry.finishedAtEpochMillis
+            entry.finishedAtEpochMillis,
+            entry.pausedDurationMillis
         )
         return if (hours > 0L) {
             getString(R.string.hours_format, hours, minutes)
@@ -1146,6 +1262,39 @@ class MainActivity : ComponentActivity() {
     private fun formatMatchDate(epochMillis: Long): String {
         val dateFormat = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
         return dateFormat.format(Date(epochMillis))
+    }
+
+    private fun shareMatch(entry: PhoneMatchHistoryEntry) {
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, buildShareText(entry))
+        }
+        try {
+            startActivity(Intent.createChooser(sendIntent, getString(R.string.share_match)))
+        } catch (e: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.share_match_failed, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun buildShareText(entry: PhoneMatchHistoryEntry): String = buildString {
+        append(getString(R.string.app_title)).append('\n')
+        append(matchStatusLabel(entry)).append(" · ")
+            .append(formatMatchDate(entry.finishedAtEpochMillis)).append('\n')
+        append(getString(R.string.our_team)).append(' ')
+            .append(entry.ourSets).append(" : ").append(entry.opponentSets)
+            .append(' ').append(getString(R.string.opponent_short)).append('\n')
+        append(formatResultLine(entry)).append('\n')
+        append(getString(R.string.match_details, entry.totalGamesPlayed, entry.totalPointsPlayed))
+        append(" · ").append(formatDuration(entry))
+        entry.averageHeartRate?.let {
+            append('\n').append(getString(R.string.match_heart_rate, it))
+        }
+        entry.maximumHeartRate?.let {
+            append('\n').append(getString(R.string.match_max_heart_rate, it))
+        }
+        entry.steps?.let {
+            append('\n').append(getString(R.string.match_steps, it))
+        }
     }
 
     private fun statTile(label: String, value: String): LinearLayout =

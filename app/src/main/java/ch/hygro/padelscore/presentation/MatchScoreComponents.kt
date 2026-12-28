@@ -3,6 +3,7 @@ package ch.hygro.padelscore.presentation
 import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +35,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -48,9 +52,9 @@ import androidx.wear.compose.material3.ProgressIndicatorDefaults
 import androidx.wear.compose.material3.Text
 import ch.hygro.padelscore.R
 import ch.hygro.padelscore.model.MatchState
+import ch.hygro.padelscore.model.PlayerNames
 import ch.hygro.padelscore.model.PlayerSlot
 import ch.hygro.padelscore.model.ServiceCourt
-import ch.hygro.padelscore.presentation.theme.ColorCourtChange
 import ch.hygro.padelscore.presentation.theme.ColorResetButtonBg
 import ch.hygro.padelscore.presentation.theme.ColorResetButtonBgHolding
 import ch.hygro.padelscore.presentation.theme.ColorServeIndicator
@@ -64,7 +68,6 @@ fun ScoreArea(
     modifier: Modifier,
     teamName: String,
     pointText: String,
-    games: Int,
     sets: Int,
     backgroundColor: Color,
     isServing: Boolean,
@@ -76,81 +79,88 @@ fun ScoreArea(
     ambient: Boolean,
     onServiceCourtSelected: (ServiceCourt) -> Unit = {},
     onServingPlayerLongClick: () -> Unit = {},
+    playerNames: PlayerNames = PlayerNames(),
     onClick: () -> Unit
 ) {
-    val isRound = LocalConfiguration.current.isScreenRound
+    val configuration = LocalConfiguration.current
+    val isRound = configuration.isScreenRound
+    val screenHeightDp = configuration.screenHeightDp
     val displayedBackgroundColor = when {
         ambient -> Color.Black
         enabled -> backgroundColor
         else -> backgroundColor.copy(alpha = 0.58f)
     }
     val shape = RectangleShape
-    val scoreFontSize = if (ambient) 35.sp else 55.sp
+    // Small round watches need a slightly smaller score so it stays centred
+    // with a visible gap to the team/sets label.
+    val scoreFontSize = when {
+        ambient -> 35.sp
+        screenHeightDp <= 192 -> 43.sp
+        screenHeightDp <= 205 -> 45.sp
+        else -> 48.sp
+    }
 
     Box(
         modifier = modifier
             .background(color = displayedBackgroundColor, shape = shape)
             .clickable(enabled = enabled && !swipeGesturesEnabled, onClick = onClick)
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+        // Center the score between the team/sets label (its ink ends about 17 dp from
+        // the outer edge) and the inner coloured edge next to the centre strip.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = if (statsAtTop) 17.dp else 0.dp,
+                    bottom = if (statsAtTop) 0.dp else 17.dp
+                ),
+            contentAlignment = Alignment.Center
         ) {
-            // Top button: statistics above the score.
-            if (statsAtTop) {
-                Spacer(modifier = Modifier.height(8.dp))
-                ScoreStatistics(
-                    games = games,
-                    sets = sets,
-                    ambient = ambient,
-                    isRound = isRound
-                )
-            }
-
-            // Center the score in the remaining space between the
-            // statistics row and the inner edge of the button.
-            Box(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = pointText,
-                    color = if (enabled) Color.White else Color.White.copy(alpha = 0.70f),
-                    style = TextStyle(
-                        fontSize = scoreFontSize,
-                        lineHeight = scoreFontSize,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                        lineHeightStyle = LineHeightStyle(
-                            alignment = LineHeightStyle.Alignment.Center,
-                            trim = LineHeightStyle.Trim.Both
-                        )
-                    ),
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
-
-            // Bottom button: statistics below the score.
-            if (!statsAtTop) {
-                ScoreStatistics(
-                    games = games,
-                    sets = sets,
-                    ambient = ambient,
-                    isRound = isRound
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-            }
+            Text(
+                text = pointText,
+                color = if (enabled) Color.White else Color.White.copy(alpha = 0.70f),
+                style = TextStyle(
+                    fontSize = scoreFontSize,
+                    lineHeight = scoreFontSize,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    lineHeightStyle = LineHeightStyle(
+                        alignment = LineHeightStyle.Alignment.Center,
+                        trim = LineHeightStyle.Trim.Both
+                    )
+                ),
+                maxLines = 1,
+                softWrap = false
+            )
         }
 
+        // Team and set count sit at the outer edge without consuming score space.
+        SetCountLabel(
+            teamName = teamName,
+            sets = sets,
+            ambient = ambient,
+            isRound = isRound,
+            modifier = Modifier
+                .align(if (statsAtTop) Alignment.TopCenter else Alignment.BottomCenter)
+                .padding(
+                    top = if (statsAtTop) 6.dp else 0.dp,
+                    bottom = if (statsAtTop) 0.dp else 6.dp
+                )
+        )
+
         if (isServing) {
-            val playerLabel = when (servingPlayer) {
-                PlayerSlot.US_1 -> "I"
-                PlayerSlot.US_2 -> "P"
-                PlayerSlot.OPPONENT_1 -> "1"
-                PlayerSlot.OPPONENT_2 -> "2"
+            val customName = playerNames.nameFor(servingPlayer).trim()
+            val playerLabel = playerNames.serveIndicatorLabels().getValue(servingPlayer)
+            val fallbackName = when (servingPlayer) {
+                PlayerSlot.US_1 -> stringResource(R.string.player_me)
+                PlayerSlot.US_2 -> stringResource(R.string.player_partner)
+                PlayerSlot.OPPONENT_1 -> stringResource(R.string.player_opponent_1)
+                PlayerSlot.OPPONENT_2 -> stringResource(R.string.player_opponent_2)
             }
+            val playerName = customName.ifBlank { fallbackName }
             val deuceOnRight = !statsAtTop
             val showBoth = serviceCourt == ServiceCourt.RECEIVER_CHOICE
 
@@ -158,8 +168,8 @@ fun ScoreArea(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(
-                        top = if (statsAtTop) 21.dp else 0.dp,
-                        bottom = if (!statsAtTop) 21.dp else 0.dp
+                        top = if (statsAtTop) 24.dp else 0.dp,
+                        bottom = if (statsAtTop) 0.dp else 24.dp
                     ),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
@@ -174,8 +184,14 @@ fun ScoreArea(
                         ServiceCourt.DEUCE
                     }
                     if (showBoth || serviceCourt == leftCourt) {
+                        val courtName = if (leftCourt == ServiceCourt.DEUCE) {
+                            stringResource(R.string.deuce)
+                        } else {
+                            stringResource(R.string.advantage)
+                        }
                         ServeIndicator(
                             label = playerLabel,
+                            contentDescription = "$playerName · $courtName",
                             ambient = ambient,
                             selectable = showBoth,
                             onClick = { onServiceCourtSelected(leftCourt) },
@@ -196,8 +212,14 @@ fun ScoreArea(
                         ServiceCourt.ADVANTAGE
                     }
                     if (showBoth || serviceCourt == rightCourt) {
+                        val courtName = if (rightCourt == ServiceCourt.DEUCE) {
+                            stringResource(R.string.deuce)
+                        } else {
+                            stringResource(R.string.advantage)
+                        }
                         ServeIndicator(
                             label = playerLabel,
+                            contentDescription = "$playerName · $courtName",
                             ambient = ambient,
                             selectable = showBoth,
                             onClick = { onServiceCourtSelected(rightCourt) },
@@ -208,113 +230,85 @@ fun ScoreArea(
             }
         }
 
-        // Team name label horizontally centered with the Reset button
-        if (teamName.isNotEmpty()) {
-            val teamAlignment = if (statsAtTop) Alignment.BottomCenter else Alignment.TopCenter
-            val teamPadding = if (statsAtTop) Modifier.padding(bottom = 0.dp) else Modifier.padding(top = 0.dp)
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(teamAlignment)
-                    .then(teamPadding),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Spacer(modifier = Modifier.width(46.dp))
-                Spacer(modifier = Modifier.width(82.dp))
-                Box(
-                    modifier = Modifier.width(46.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    AutoSizeText(
-                        text = teamName,
-                        modifier = Modifier.padding(horizontal = 3.dp),
-                        color = if (ambient) Color.White else Color.White.copy(alpha = 0.55f),
-                        maxFontSize = 8.sp,
-                        minFontSize = AbsoluteMinFontSize,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        fallbackLines = 1
-                    )
-                }
-            }
-        }
     }
 }
 
 @Composable
 private fun ServeIndicator(
     label: String,
+    contentDescription: String,
     ambient: Boolean,
     selectable: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
+    val clickLabel = if (selectable) stringResource(R.string.choose_return_side) else null
+    val longClickLabel = stringResource(R.string.correct_server)
+    val indicatorDescription = contentDescription
     Box(
         modifier = Modifier
-            .size(24.dp)
-            .background(
-                color = if (ambient) Color.White else ColorServeIndicator,
-                shape = CircleShape
+            .size(46.dp)
+            .combinedClickable(
+                enabled = !ambient,
+                onClickLabel = clickLabel,
+                onLongClickLabel = longClickLabel,
+                role = Role.Button,
+                onClick = { if (selectable) onClick() },
+                onLongClick = onLongClick
             )
-            .pointerInput(selectable, ambient) {
-                if (!ambient) {
-                    detectTapGestures(
-                        onTap = { if (selectable) onClick() },
-                        onLongPress = { onLongClick() }
-                    )
-                }
-            },
+            .semantics { this.contentDescription = indicatorDescription },
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = label,
-            color = Color.Black,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold
-        )
+        Box(
+            modifier = Modifier
+                .size(26.dp)
+                .background(
+                    color = if (ambient) Color.White else ColorServeIndicator,
+                    shape = CircleShape
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            AutoSizeText(
+                text = label,
+                color = Color.Black,
+                maxFontSize = 12.sp,
+                minFontSize = 7.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                fallbackLines = 1
+            )
+        }
     }
 }
 
 @Composable
-fun ScoreStatistics(
-    games: Int,
+private fun SetCountLabel(
+    teamName: String,
     sets: Int,
     ambient: Boolean = false,
-    isRound: Boolean = false
+    isRound: Boolean = false,
+    modifier: Modifier = Modifier
 ) {
-    Row(
+    val statsFontSize = if (ambient) 10.sp else if (isRound) 11.sp else 13.sp
+    val statsColor = if (ambient) Color.White else Color.White.copy(alpha = 0.95f)
+    val setsLabel = stringResource(R.string.sets_with_count, sets)
+    val label = if (teamName.isBlank()) setsLabel else "$teamName · $setsLabel"
+    Box(
         // On round screens the top/bottom edge is narrow, so keep the row inside the circle.
-        modifier = Modifier.fillMaxWidth(if (isRound) 0.5f else 1f).height(13.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
+        modifier = modifier
+            .fillMaxWidth(if (isRound) 0.6f else 1f)
+            .height(16.dp),
+        contentAlignment = Alignment.Center
     ) {
-        val statsFontSize = if (ambient) 9.sp else if (isRound) 10.sp else 12.sp
-        val statsColor = if (ambient) Color.White else Color.White.copy(alpha = 0.9f)
         AutoSizeText(
-            text = stringResource(R.string.games_with_count, games),
-            modifier = Modifier.weight(1f),
+            text = label,
             color = statsColor,
             maxFontSize = statsFontSize,
-            minFontSize = AbsoluteMinFontSize,
-            lineHeight = 12.sp,
+            minFontSize = 8.sp,
+            lineHeight = 13.sp,
             fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.End,
-            maxLines = 1,
-            fallbackLines = 1
-        )
-        Spacer(modifier = Modifier.width(10.dp))
-        AutoSizeText(
-            text = stringResource(R.string.sets_with_count, sets),
-            modifier = Modifier.weight(1f),
-            color = statsColor,
-            maxFontSize = statsFontSize,
-            minFontSize = AbsoluteMinFontSize,
-            lineHeight = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Start,
+            textAlign = TextAlign.Center,
             maxLines = 1,
             fallbackLines = 1
         )
@@ -329,7 +323,9 @@ fun CenterScoreArea(
     clockText: String,
     canUndo: Boolean,
     onUndo: () -> Unit,
-    onReset: () -> Unit
+    onReset: () -> Unit,
+    onScoreLongPress: (() -> Unit)? = null,
+    serverName: String? = null
 ) {
     val hapticFeedback = LocalHapticFeedback.current
     var isResetHolding by remember { mutableStateOf(false) }
@@ -359,12 +355,12 @@ fun CenterScoreArea(
     }
 
     Row(
-        modifier = modifier.padding(vertical = 7.dp),
+        modifier = modifier.padding(vertical = 2.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            modifier = Modifier.width(46.dp).height(40.dp)
+            modifier = Modifier.size(48.dp)
                 .background(
                     color = if (canUndo) ColorUndoButtonBgEnabled else ColorUndoButtonBgDisabled,
                     shape = CircleShape
@@ -380,12 +376,25 @@ fun CenterScoreArea(
             )
         }
 
+        val scoreLongClickLabel = stringResource(R.string.correct_points_title)
         Column(
-            modifier = Modifier.width(82.dp),
+            modifier = Modifier.width(82.dp).then(
+                if (onScoreLongPress != null) {
+                    Modifier.combinedClickable(
+                        onClickLabel = null,
+                        onLongClickLabel = scoreLongClickLabel,
+                        role = Role.Button,
+                        onClick = {},
+                        onLongClick = onScoreLongPress
+                    )
+                } else {
+                    Modifier
+                }
+            ),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            val labelText = centerLabel(matchState, showCourtChange)
+            val labelText = centerLabel(matchState, showCourtChange, serverName)
             val baseFontSize = centerLabelFontSize(matchState)
             val started = matchHasStarted(matchState)
 
@@ -413,7 +422,7 @@ fun CenterScoreArea(
                     // Shrinks, then wraps (never inside a word) instead of being cut off.
                     AutoSizeText(
                         text = labelText,
-                        color = if (showCourtChange) ColorCourtChange else centerLabelColor(matchState),
+                        color = centerLabelColor(matchState, showCourtChange),
                         maxFontSize = baseFontSize,
                         minFontSize = 7.sp,
                         lineHeight = 1.1.em,
@@ -446,7 +455,7 @@ fun CenterScoreArea(
         }
 
         Box(
-            modifier = Modifier.width(46.dp).height(40.dp)
+            modifier = Modifier.size(48.dp)
                 .background(
                     color = ColorResetButtonBg,
                     shape = CircleShape
@@ -480,7 +489,7 @@ fun CenterScoreArea(
                 text = stringResource(R.string.reset),
                 modifier = Modifier.padding(horizontal = 4.dp),
                 color = Color.White,
-                maxFontSize = 8.sp,
+                maxFontSize = 9.sp,
                 minFontSize = AbsoluteMinFontSize,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,

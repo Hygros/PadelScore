@@ -16,7 +16,8 @@ data class MatchHistoryEntry(
     val averageHeartRate: Int? = null,
     val maximumHeartRate: Int? = null,
     val steps: Long? = null,
-    val stoppedState: MatchState? = null
+    val stoppedState: MatchState? = null,
+    val pausedDurationMillis: Long = 0L
 ) {
     val weWon: Boolean get() = ourSets > opponentSets
 }

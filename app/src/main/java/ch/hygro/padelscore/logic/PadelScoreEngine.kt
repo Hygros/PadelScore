@@ -5,6 +5,7 @@ import ch.hygro.padelscore.model.MatchFormat
 import ch.hygro.padelscore.model.MatchPhase
 import ch.hygro.padelscore.model.MatchState
 import ch.hygro.padelscore.model.PlayerSlot
+import ch.hygro.padelscore.model.PointStake
 import ch.hygro.padelscore.model.ScoringMode
 import ch.hygro.padelscore.model.SetResult
 import ch.hygro.padelscore.model.Team
@@ -136,6 +137,120 @@ object PadelScoreEngine {
 
     fun isMatchFinished(state: MatchState): Boolean {
         return state.phase == MatchPhase.MATCH_FINISHED
+    }
+
+    /**
+     * Returns the highest stake either team can win with the next point.
+     *
+     * Used for the in-match Game / Set / Match Point cue. Not affected by the chosen
+     * deciding-point court: in Golden/Star Point a game point exists even before the
+     * receiver has selected a side.
+     */
+    fun pointStake(state: MatchState): PointStake {
+        if (isMatchFinished(state) || !state.setOpeningServersConfirmed) {
+            return PointStake.NONE
+        }
+        return maxOf(stakeForTeam(state, Team.US), stakeForTeam(state, Team.OPPONENT))
+    }
+
+    private fun stakeForTeam(state: MatchState, team: Team): PointStake {
+        if (state.phase == MatchPhase.MATCH_TIE_BREAK) {
+            return if (nextPointWinsNumericTieBreak(
+                    state.opponentMatchTieBreakPoints,
+                    state.ourMatchTieBreakPoints,
+                    state.configuration.matchTieBreakPointsToWin,
+                    team
+                )
+            ) {
+                PointStake.MATCH_POINT
+            } else {
+                PointStake.NONE
+            }
+        }
+
+        if (state.isTieBreak) {
+            if (!nextPointWinsNumericTieBreak(
+                    state.opponentTieBreakPoints,
+                    state.ourTieBreakPoints,
+                    state.configuration.tieBreakPointsToWin,
+                    team
+                )
+            ) {
+                return PointStake.NONE
+            }
+            val nextOpponentSets = state.opponentSets + if (team == Team.OPPONENT) 1 else 0
+            val nextOurSets = state.ourSets + if (team == Team.US) 1 else 0
+            return if (
+                phaseAfterSet(state.configuration.matchFormat, nextOpponentSets, nextOurSets) ==
+                MatchPhase.MATCH_FINISHED
+            ) {
+                PointStake.MATCH_POINT
+            } else {
+                PointStake.SET_POINT
+            }
+        }
+
+        if (!nextPointWinsGame(state, team)) {
+            return PointStake.NONE
+        }
+
+        val configuration = state.configuration
+        val nextOpponentGames = state.opponentGames + if (team == Team.OPPONENT) 1 else 0
+        val nextOurGames = state.ourGames + if (team == Team.US) 1 else 0
+        if (
+            configuration.tieBreakEnabled &&
+            nextOpponentGames == configuration.tieBreakAtGames &&
+            nextOurGames == configuration.tieBreakAtGames
+        ) {
+            return PointStake.GAME_POINT
+        }
+
+        val winsSet = if (team == Team.US) {
+            nextOurGames >= configuration.gamesRequiredToWinSet &&
+                nextOurGames - nextOpponentGames >= 2
+        } else {
+            nextOpponentGames >= configuration.gamesRequiredToWinSet &&
+                nextOpponentGames - nextOurGames >= 2
+        }
+        if (!winsSet) {
+            return PointStake.GAME_POINT
+        }
+
+        val nextOpponentSets = state.opponentSets + if (team == Team.OPPONENT) 1 else 0
+        val nextOurSets = state.ourSets + if (team == Team.US) 1 else 0
+        return if (
+            phaseAfterSet(configuration.matchFormat, nextOpponentSets, nextOurSets) ==
+            MatchPhase.MATCH_FINISHED
+        ) {
+            PointStake.MATCH_POINT
+        } else {
+            PointStake.SET_POINT
+        }
+    }
+
+    private fun nextPointWinsGame(state: MatchState, team: Team): Boolean {
+        if (state.isGoldenPointActive || state.isStarPointActive) {
+            return true
+        }
+        if (state.advantageTeam != null) {
+            return state.advantageTeam == team
+        }
+        return if (team == Team.US) {
+            state.ourPoints == 3 && state.opponentPoints < 3
+        } else {
+            state.opponentPoints == 3 && state.ourPoints < 3
+        }
+    }
+
+    private fun nextPointWinsNumericTieBreak(
+        opponentPoints: Int,
+        ourPoints: Int,
+        target: Int,
+        team: Team
+    ): Boolean {
+        val nextOpponentPoints = opponentPoints + if (team == Team.OPPONENT) 1 else 0
+        val nextOurPoints = ourPoints + if (team == Team.US) 1 else 0
+        return numericTieBreakWinner(nextOpponentPoints, nextOurPoints, target) == team
     }
 
     private fun awardClassicAdvantagePoint(state: MatchState, team: Team): MatchState {
@@ -328,6 +443,8 @@ object PadelScoreEngine {
                 winner = if (opponentWonSet) Team.OPPONENT else Team.US,
                 result = SetResult(opponentGames, ourGames),
                 nextServingTeam = nextServer,
+                nextServerForUs = advancedState.nextServerForUs,
+                nextServerForOpponent = advancedState.nextServerForOpponent,
                 totalGamesPlayed = totalGames
             )
         }
@@ -408,13 +525,29 @@ object PadelScoreEngine {
             ourTieBreakPoints = ourPoints
         )
 
+        val firstServingTeam = state.tieBreakFirstServingTeam ?: state.servingTeam
+        val firstServingPlayer = state.tieBreakFirstServingPlayer ?: state.servingPlayer
+        // The pair that began serving the tie-break alternates its server for its next
+        // service game, so advance only that pair. The other pair keeps the next server
+        // it had before the tie-break; it starts the following set.
+        val nextServerForUs = if (firstServingTeam == Team.US) {
+            firstServingPlayer.teammate()
+        } else {
+            state.nextServerForUs
+        }
+        val nextServerForOpponent = if (firstServingTeam == Team.OPPONENT) {
+            firstServingPlayer.teammate()
+        } else {
+            state.nextServerForOpponent
+        }
+
         return concludeSet(
             state = state.copy(totalPointsPlayed = totalPoints),
             winner = winner,
             result = result,
-            nextServingTeam = ServeCalculator.servingTeamForNextSetAfterTieBreak(
-                state.tieBreakFirstServingTeam ?: state.servingTeam
-            ),
+            nextServingTeam = ServeCalculator.servingTeamForNextSetAfterTieBreak(firstServingTeam),
+            nextServerForUs = nextServerForUs,
+            nextServerForOpponent = nextServerForOpponent,
             totalGamesPlayed = state.totalGamesPlayed + 1
         )
     }
@@ -424,13 +557,22 @@ object PadelScoreEngine {
         winner: Team,
         result: SetResult,
         nextServingTeam: Team,
+        nextServerForUs: PlayerSlot,
+        nextServerForOpponent: PlayerSlot,
         totalGamesPlayed: Int
     ): MatchState {
         val opponentSets = state.opponentSets + if (winner == Team.OPPONENT) 1 else 0
         val ourSets = state.ourSets + if (winner == Team.US) 1 else 0
         val nextPhase = phaseAfterSet(state.configuration.matchFormat, opponentSets, ourSets)
         val finished = nextPhase == MatchPhase.MATCH_FINISHED
+        val nextServingPlayer = if (nextServingTeam == Team.US) {
+            nextServerForUs
+        } else {
+            nextServerForOpponent
+        }
 
+        // Continue the server rotation automatically. The long-press server correction
+        // stays available if the teams choose a different first server for a new set.
         return state.copy(
             opponentPoints = 0,
             ourPoints = 0,
@@ -449,14 +591,20 @@ object PadelScoreEngine {
             isGoldenPointActive = false,
             isStarPointActive = false,
             servingTeam = nextServingTeam,
-            servingPlayer = state.configuration.firstServerFor(nextServingTeam),
+            servingPlayer = nextServingPlayer,
+            nextServerForUs = nextServerForUs,
+            nextServerForOpponent = nextServerForOpponent,
             tieBreakFirstServingTeam = if (nextPhase == MatchPhase.MATCH_TIE_BREAK) {
                 nextServingTeam
             } else {
                 null
             },
-            tieBreakFirstServingPlayer = null,
-            setOpeningServersConfirmed = finished,
+            tieBreakFirstServingPlayer = if (nextPhase == MatchPhase.MATCH_TIE_BREAK) {
+                nextServingPlayer
+            } else {
+                null
+            },
+            setOpeningServersConfirmed = true,
             selectedDecidingPointCourt = null,
             completedSets = state.completedSets + result,
             totalGamesPlayed = totalGamesPlayed,

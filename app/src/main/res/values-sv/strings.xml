@@ -39,6 +39,14 @@
   <string name="match_tie_break_result">MTB %1$d:%2$d</string>
   <string name="sets_result">Set %1$d:%2$d</string>
   <string name="played_matches">SPELADE MATCHER</string>
+  <string name="correct_points_title">RÄTTA POÄNG</string>
+  <string name="correct_points_hint">Tryck på en poäng för att ångra den och alla senare poäng.</string>
+  <string name="point_number_format">POÄNG %d</string>
+  <string name="revert_points">ÅTERSTÄLL</string>
+  <string name="revert_points_message">Ångra poäng %d och alla senare poäng?</string>
+  <string name="history_summary_format">Matcher: %1$d\nVinster: %2$d · Förluster: %3$d</string>
+  <string name="match_paused">PAUSAD</string>
+  <string name="pause_match">PAUSA MATCHEN</string>
   <string name="no_matches_yet">INGA MATCHER ÄNNU</string>
   <string name="won">VUNNEN</string>
   <string name="lost">FÖRLORAD</string>
@@ -71,6 +79,9 @@
   <string name="advantage_opponent_short">FÖRD. MOT</string>
   <string name="golden_point_short">GOLDEN</string>
   <string name="star_point_short">STAR</string>
+  <string name="game_point_short">GAMEBOLL</string>
+  <string name="set_point_short">SETBOLL</string>
+  <string name="match_point_short">MATCHBOLL</string>
   <string name="change_sides_short">SIDBYTE</string>
   <string name="games_abbr">G %d</string>
   <string name="sets_abbr">S %d</string>
@@ -205,4 +216,9 @@
   <string name="watch_aod_status_off">Always-On klocka: Av</string>
   <string name="watch_aod_status_unknown">Always-On klocka: Okänt</string>
   <string name="aod_reminder_reenable">Visa Always-On-påminnelsen igen</string>
+  <string name="more_options">FLER ALTERNATIV</string>
+  <string name="less_options">FÄRRE ALTERNATIV</string>
+  <string name="settings_section_match">MATCH</string>
+  <string name="settings_section_display">SKÄRM</string>
+  <string name="settings_section_health_sync">HÄLSA &amp; SYNC</string>
 </resources>

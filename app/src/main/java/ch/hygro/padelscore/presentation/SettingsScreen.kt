@@ -13,21 +13,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import ch.hygro.padelscore.health.CompanionSetup
-import ch.hygro.padelscore.health.FitnessTrackingService
-import ch.hygro.padelscore.health.WorkoutDataSender
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import ch.hygro.padelscore.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -38,15 +32,23 @@ import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.SwitchButton
-import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
+import ch.hygro.padelscore.R
+import ch.hygro.padelscore.health.CompanionSetup
+import ch.hygro.padelscore.health.FitnessTrackingService
+import ch.hygro.padelscore.health.WorkoutDataSender
+import ch.hygro.padelscore.presentation.theme.ColorPrimary
 import ch.hygro.padelscore.presentation.theme.ColorSecondary
 import ch.hygro.padelscore.storage.SettingsRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
     repository: SettingsRepository,
+    isSupporterActive: Boolean,
+    onOpenSupporter: () -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -114,6 +116,19 @@ fun SettingsScreen(
                     modifier = Modifier
                         .fillMaxWidth(0.9f)
                         .transformedHeight(itemScope, transformationSpec)
+                        .padding(top = 6.dp, bottom = 1.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    SettingsSectionHeader(stringResource(R.string.settings_section_match))
+                }
+            }
+
+            item {
+                val itemScope = this
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.9f)
+                        .transformedHeight(itemScope, transformationSpec)
                         .padding(vertical = 2.dp)
                 ) {
                     SwitchButton(
@@ -141,6 +156,64 @@ fun SettingsScreen(
                         secondaryLabel = { SettingsDescription(stringResource(R.string.wrist_gestures_desc)) },
                         modifier = Modifier.fillMaxWidth()
                     )
+                }
+            }
+
+            item {
+                val itemScope = this
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.9f)
+                        .transformedHeight(itemScope, transformationSpec)
+                        .padding(vertical = 2.dp)
+                ) {
+                    SwitchButton(
+                        checked = matchQuietModeEnabled,
+                        onCheckedChange = { enabled ->
+                            repository.setMatchQuietModeEnabled(enabled)
+                            (context as? MainActivity)?.refreshMatchQuietModeSettings()
+                        },
+                        label = { SettingsLabel(stringResource(R.string.match_quiet_mode)) },
+                        secondaryLabel = { SettingsDescription(stringResource(R.string.match_quiet_mode_desc)) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            if (matchQuietModeEnabled) {
+                item {
+                    val itemScope = this
+                    Box(
+                        modifier = Modifier.fillMaxWidth(0.9f)
+                            .transformedHeight(itemScope, transformationSpec)
+                            .padding(vertical = 2.dp)
+                    ) {
+                        Button(
+                            onClick = { (context as? MainActivity)?.configureMatchQuietMode() },
+                            contentPadding = CompactButtonContentPadding,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            AutoSizeText(
+                                text = stringResource(R.string.configure_quiet_mode),
+                                maxFontSize = 12.sp,
+                                minFontSize = 9.sp,
+                                maxLines = 2
+                            )
+                        }
+                    }
+                }
+            }
+
+            item {
+                val itemScope = this
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.9f)
+                        .transformedHeight(itemScope, transformationSpec)
+                        .padding(top = 6.dp, bottom = 1.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    SettingsSectionHeader(stringResource(R.string.settings_section_display))
                 }
             }
 
@@ -233,6 +306,19 @@ fun SettingsScreen(
                     modifier = Modifier
                         .fillMaxWidth(0.9f)
                         .transformedHeight(itemScope, transformationSpec)
+                        .padding(top = 6.dp, bottom = 1.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    SettingsSectionHeader(stringResource(R.string.settings_section_health_sync))
+                }
+            }
+
+            item {
+                val itemScope = this
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.9f)
+                        .transformedHeight(itemScope, transformationSpec)
                         .padding(vertical = 2.dp)
                 ) {
                     SwitchButton(
@@ -253,165 +339,167 @@ fun SettingsScreen(
                     )
                 }
             }
+
+            if (healthTrackingEnabled || healthSyncEnabled) {
+                item {
+                    val itemScope = this
+                    Box(
+                        modifier = Modifier.fillMaxWidth(0.9f)
+                            .transformedHeight(itemScope, transformationSpec)
+                            .padding(vertical = 2.dp)
+                    ) {
+                        SwitchButton(
+                            checked = healthSyncEnabled,
+                            onCheckedChange = { enabled ->
+                                repository.setHealthSyncEnabled(enabled)
+                                if (enabled) {
+                                    syncScope.launch(Dispatchers.IO) {
+                                        WorkoutDataSender(context.applicationContext).publishAll()
+                                    }
+                                } else {
+                                    syncScope.launch(Dispatchers.IO) {
+                                        WorkoutDataSender(context.applicationContext).clearPending()
+                                    }
+                                }
+                            },
+                            label = { SettingsLabel(stringResource(R.string.health_sync)) },
+                            secondaryLabel = { SettingsDescription(stringResource(R.string.health_sync_desc)) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+
             item {
                 val itemScope = this
                 Box(
-                    modifier = Modifier.fillMaxWidth(0.9f)
+                    modifier = Modifier
+                        .fillMaxWidth(0.9f)
                         .transformedHeight(itemScope, transformationSpec)
                         .padding(vertical = 2.dp)
                 ) {
                     SwitchButton(
-                        checked = healthSyncEnabled,
+                        checked = historySyncEnabled,
                         onCheckedChange = { enabled ->
-                            repository.setHealthSyncEnabled(enabled)
-                            if (enabled) {
-                                syncScope.launch(Dispatchers.IO) {
-                                    WorkoutDataSender(context.applicationContext).publishAll()
-                                }
-                            } else {
-                                syncScope.launch(Dispatchers.IO) {
-                                    WorkoutDataSender(context.applicationContext).clearPending()
-                                }
-                            }
+                            repository.setMatchHistorySyncEnabled(enabled)
+                            ch.hygro.padelscore.health.MatchHistorySync.schedule(context)
                         },
-                        label = { SettingsLabel(stringResource(R.string.health_sync)) },
-                        secondaryLabel = { SettingsDescription(stringResource(R.string.health_sync_desc)) },
+                        label = { SettingsLabel(stringResource(R.string.match_history_sync)) },
+                        secondaryLabel = { SettingsDescription(stringResource(R.string.match_history_sync_desc)) },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
-            item {
-            val itemScope = this
-            Box(
-            modifier = Modifier
-            .fillMaxWidth(0.9f)
-            .transformedHeight(itemScope, transformationSpec)
-            .padding(vertical = 2.dp)
-            ) {
-            SwitchButton(
-            checked = historySyncEnabled,
-            onCheckedChange = { enabled ->
-            repository.setMatchHistorySyncEnabled(enabled)
-            ch.hygro.padelscore.health.MatchHistorySync.schedule(context)
-            },
-            label = { SettingsLabel(stringResource(R.string.match_history_sync)) },
-            secondaryLabel = { SettingsDescription(stringResource(R.string.match_history_sync_desc)) },
-            modifier = Modifier.fillMaxWidth()
-            )
-            }
-            }
-            item {
-                val itemScope = this
-                Box(
-                    modifier = Modifier.fillMaxWidth(0.9f)
-                        .transformedHeight(itemScope, transformationSpec)
-                        .padding(vertical = 2.dp)
-                ) {
-                    SwitchButton(
-                        checked = matchQuietModeEnabled,
-                        onCheckedChange = { enabled ->
-                            repository.setMatchQuietModeEnabled(enabled)
-                            (context as? MainActivity)?.refreshMatchQuietModeSettings()
-                        },
-                        label = { SettingsLabel(stringResource(R.string.match_quiet_mode)) },
-                        secondaryLabel = { SettingsDescription(stringResource(R.string.match_quiet_mode_desc)) },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
-            item {
-                Button(
-                    onClick = {
-                        if (!companionBusy) {
-                            companionBusy = true
-                            companionStatus = checkingStatus
-                            syncScope.launch {
-                                try {
-                                    companionStatus = CompanionSetup.status(context.applicationContext)
-                                } finally {
-                                    companionBusy = false
-                                }
-                            }
-                        }
-                    },
-                    enabled = !companionBusy,
-                    contentPadding = CompactButtonContentPadding,
-                    modifier = Modifier.fillMaxWidth(0.9f)
-                ) {
-                    AutoSizeText(
-                        text = stringResource(R.string.check_phone_setup),
-                        maxFontSize = 12.sp,
-                        minFontSize = 9.sp,
-                        maxLines = 2
-                    )
-                }
-            }
-            item {
-                AutoSizeText(
-                    text = companionStatus,
-                    maxFontSize = 10.sp,
-                    minFontSize = 9.sp,
-                    fontWeight = FontWeight.Normal,
-                    textAlign = TextAlign.Center,
-                    maxLines = 6,
-                    modifier = Modifier.fillMaxWidth(0.85f)
-                )
-            }
-            item {
-                Button(
-                    onClick = {
-                        if (!companionBusy) {
-                            companionBusy = true
-                            companionStatus = openingStoreStatus
-                            syncScope.launch {
-                                try {
-                                    companionStatus = CompanionSetup.openStore(context.applicationContext)
-                                } finally {
-                                    companionBusy = false
-                                }
-                            }
-                        }
-                    },
-                    enabled = !companionBusy,
-                    contentPadding = CompactButtonContentPadding,
-                    modifier = Modifier.fillMaxWidth(0.9f)
-                ) {
-                    AutoSizeText(
-                        text = stringResource(R.string.install_phone_companion),
-                        maxFontSize = 12.sp,
-                        minFontSize = 9.sp,
-                        maxLines = 2
-                    )
-                }
-            }
-            item {
-                AutoSizeText(
-                    text = stringResource(R.string.companion_sync_info),
-                    maxFontSize = 10.sp,
-                    minFontSize = 9.sp,
-                    fontWeight = FontWeight.Normal,
-                    textAlign = TextAlign.Center,
-                    maxLines = 20,
-                    modifier = Modifier.fillMaxWidth(0.85f)
-                )
-            }
-            item {
-                val itemScope = this
-                Box(
-                    modifier = Modifier.fillMaxWidth(0.9f)
-                        .transformedHeight(itemScope, transformationSpec)
-                        .padding(vertical = 2.dp)
-                ) {
+
+            if (historySyncEnabled || healthSyncEnabled) {
+                item {
                     Button(
-                        onClick = { (context as? MainActivity)?.configureMatchQuietMode() },
+                        onClick = {
+                            if (!companionBusy) {
+                                companionBusy = true
+                                companionStatus = checkingStatus
+                                syncScope.launch {
+                                    try {
+                                        companionStatus = CompanionSetup.status(context.applicationContext)
+                                    } finally {
+                                        companionBusy = false
+                                    }
+                                }
+                            }
+                        },
+                        enabled = !companionBusy,
                         contentPadding = CompactButtonContentPadding,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(0.9f)
                     ) {
                         AutoSizeText(
-                            text = stringResource(R.string.configure_quiet_mode),
+                            text = stringResource(R.string.check_phone_setup),
                             maxFontSize = 12.sp,
                             minFontSize = 9.sp,
                             maxLines = 2
+                        )
+                    }
+                }
+                item {
+                    AutoSizeText(
+                        text = companionStatus,
+                        maxFontSize = 10.sp,
+                        minFontSize = 9.sp,
+                        fontWeight = FontWeight.Normal,
+                        textAlign = TextAlign.Center,
+                        maxLines = 6,
+                        modifier = Modifier.fillMaxWidth(0.85f)
+                    )
+                }
+                item {
+                    Button(
+                        onClick = {
+                            if (!companionBusy) {
+                                companionBusy = true
+                                companionStatus = openingStoreStatus
+                                syncScope.launch {
+                                    try {
+                                        companionStatus = CompanionSetup.openStore(context.applicationContext)
+                                    } finally {
+                                        companionBusy = false
+                                    }
+                                }
+                            }
+                        },
+                        enabled = !companionBusy,
+                        contentPadding = CompactButtonContentPadding,
+                        modifier = Modifier.fillMaxWidth(0.9f)
+                    ) {
+                        AutoSizeText(
+                            text = stringResource(R.string.install_phone_companion),
+                            maxFontSize = 12.sp,
+                            minFontSize = 9.sp,
+                            maxLines = 2
+                        )
+                    }
+                }
+                item {
+                    AutoSizeText(
+                        text = stringResource(R.string.companion_sync_info),
+                        maxFontSize = 10.sp,
+                        minFontSize = 9.sp,
+                        fontWeight = FontWeight.Normal,
+                        textAlign = TextAlign.Center,
+                        maxLines = 20,
+                        modifier = Modifier.fillMaxWidth(0.85f)
+                    )
+                }
+            }
+
+            item {
+                val itemScope = this
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.9f)
+                        .transformedHeight(itemScope, transformationSpec)
+                        .padding(top = 6.dp, bottom = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Button(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = CompactButtonContentPadding,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ColorPrimary,
+                            contentColor = if (isSupporterActive) Color(0xFF66E59A) else Color.White
+                        ),
+                        onClick = onOpenSupporter
+                    ) {
+                        AutoSizeText(
+                            text = stringResource(
+                                if (isSupporterActive) {
+                                    R.string.supporter_active
+                                } else {
+                                    R.string.supporter_inactive
+                                }
+                            ),
+                            color = if (isSupporterActive) Color(0xFF66E59A) else Color.White,
+                            maxFontSize = 12.sp,
+                            minFontSize = 9.sp,
+                            maxLines = 1
                         )
                     }
                 }
@@ -448,6 +536,20 @@ fun SettingsScreen(
             }
         }
     }
+}
+
+@Composable
+private fun SettingsSectionHeader(text: String) {
+    AutoSizeText(
+        text = text,
+        color = Color(0xFFFFD54F),
+        maxFontSize = 10.sp,
+        minFontSize = 8.sp,
+        fontWeight = FontWeight.Bold,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        modifier = Modifier.fillMaxWidth()
+    )
 }
 
 @Composable

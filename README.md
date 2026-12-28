@@ -38,6 +38,18 @@
   <sub><b>Match setup</b> &nbsp;•&nbsp; <b>Live scoring</b> &nbsp;•&nbsp; <b>Match summary</b> &nbsp;•&nbsp; <b>Local history</b> &nbsp;•&nbsp; <b>Optional companion</b></sub>
 </p>
 
+### ⏸️ Pause, point correction and match cues
+
+<p align="center">
+  <img src="docs/screenshots/12_pause.png" width="180" alt="Paused match screen" />
+  &nbsp;&nbsp;
+  <img src="docs/screenshots/13_point_correction.png" width="180" alt="Point list correction screen" />
+</p>
+
+<p align="center">
+  <sub><b>Pause &amp; resume</b> &nbsp;•&nbsp; <b>Point-list correction</b> &nbsp;•&nbsp; <b>Game / Set / Match point cues</b> &nbsp;•&nbsp; <b>Clock &amp; match time</b></sub>
+</p>
+
 ### 📊 Match statistics and point history
 
 <p align="center">
@@ -62,6 +74,8 @@ If this project has been helpful to you, you can support its continued developme
 
 [☕ Buy me a coffee](https://buymeacoffee.com/hygros)
 
+For questions, feedback or support requests, email [padelscore.support@proton.me](mailto:padelscore.support@proton.me).
+
 Contributions, bug reports, and feature suggestions are equally appreciated.
 
 ---
@@ -72,10 +86,14 @@ Contributions, bug reports, and feature suggestions are equally appreciated.
 
 - 🎾 **Padel scoring modes:** Classic Advantage, Golden Point and Star Point.
 - ⚙️ **Flexible match formats:** One set, best of three, short sets, normal sets, set tie-breaks and match tie-breaks.
-- 🟡 **Serve and court tracking:** Deuce and Advantage court indicators, service rotation and the 1-2-2 tie-break service sequence.
-- ↩️ **Undo and reset:** Point reversal and protected long-press match reset.
-- 💾 **Persistent matches:** Resume an in-progress match after leaving or restarting the app.
-- 📜 **Local match history:** Review completed matches directly on the watch.
+- 🟡 **Serve and court tracking:** Deuce and Advantage court indicators, automatic service rotation between games and sets, and the 1-2-2 tie-break service sequence.
+- 🟢 **Direct first-serve setup:** Scoring mode, match format, set length, first serving team and both first servers are visible directly on the start screen.
+- 🎯 **Game, set and match point cues:** Clear centre label, distinct colours and separate haptic patterns when the next point can decide a game, set or the match.
+- ⏱️ **Live match clock:** Time of day and effective match time displayed together; paused time is excluded.
+- ⏸️ **Pause and resume:** Pause an active match without counting the break as play time; training/workout tracking pauses with it.
+- ↩️ **Undo, point-list correction and reset:** Short undo button, long-press the centre score to revert to an earlier point from the recent point list, and protected long-press match reset.
+- 💾 **Persistent matches:** Resume an in-progress or paused match after leaving or restarting the app.
+- 📜 **Local match history:** Review completed matches directly on the watch, including a compact win/loss header.
 - 📊 **Detailed statistics:** Point history, match totals, game progression and set breakdowns.
 
 ### Wear OS experience
@@ -101,7 +119,7 @@ When enabled and supported by the watch, Padel Score can record:
 - active calories when provided by the device; and
 - workout and match duration.
 
-Fitness tracking uses AndroidX Health Services. Availability and measurements depend on the watch hardware, Wear OS version, permissions and other active workout applications. If the app process is interrupted during a match, Padel Score can reattach to an exercise session that it already owns and recover locally persisted workout progress.
+Fitness tracking uses AndroidX Health Services. Availability and measurements depend on the watch hardware, Wear OS version, permissions and other active workout applications. If the app process is interrupted during a match, Padel Score can reattach to an exercise session that it already owns and recover locally persisted workout progress. Match pauses also pause and resume the active workout recording.
 
 Core scoring remains available when fitness tracking is disabled.
 
@@ -111,6 +129,9 @@ The optional `PadelScore Sync` Android application can:
 
 - synchronise match history and extended statistics from the watch when **Match history on phone** is enabled on the watch;
 - display overall statistics, set and tie-break breakdowns, interactive game score charts, rally-by-rally point history, and per-match metrics (duration, points, games, steps, average heart rate and maximum heart rate);
+- share an individual match summary as text through the Android share sheet;
+- export the synced match history as a JSON file through the system file picker (local, user-initiated, no network permission);
+- optionally store four custom player names on the phone and mirror them to the paired watch for server selection, serve indicators and the live match display (with collision-safe short labels for duplicate initials or names);
 - receive completed workouts from the paired watch;
 - write exercise sessions and heart-rate records to Android Health Connect;
 - synchronise supported workout deletions, including explicit deletion requests queued while normal sync is disabled;
@@ -119,6 +140,10 @@ The optional `PadelScore Sync` Android application can:
 - open the app's Play Store page on the paired watch.
 
 Watch-to-phone transfer uses the Google Play services Wearable Data Layer. The companion app is not required for scoring or local match history.
+
+<p align="center">
+  <img src="docs/screenshots/14_companion_player_names.png" width="180" alt="Optional player names synced from the companion app to the watch" />
+</p>
 
 ### Optional supporter purchase
 
@@ -134,7 +159,7 @@ The purchase is optional and does not unlock or restrict the core scoring functi
 
 1. Download the current APK files from [GitHub Releases](https://github.com/Hygros/PadelScore/releases).
 2. Install the Wear OS APK on a compatible watch.
-3. Optionally install the mobile companion APK on the paired Android phone if phone match-history viewing or Health Connect synchronisation is required.
+3. Optionally install the mobile companion APK on the paired Android phone if phone match-history viewing, sharing/export, player-name mirroring or Health Connect synchronisation is desired.
 
 For development devices, installation can be performed with Android Debug Bridge:
 
@@ -176,9 +201,13 @@ Neither `app/src/main/AndroidManifest.xml` nor `mobile/src/main/AndroidManifest.
 
 ### Local and synced match data
 
-Match state, point history, statistics and completed-match history are stored in the Wear OS app's private local storage.
+Match state, point history, statistics, pause timestamps/durations and completed-match history are stored in the Wear OS app's private local storage.
 
-If **Match history on phone** is enabled on the watch, a snapshot of the watch's match history (including point history and recorded match summary metrics such as average heart rate, maximum heart rate and steps) is transferred directly to the paired phone's private local storage via the Wearable Data Layer. Sync state uses revisions and a watch-generation identifier so stale messages cannot re-enable or overwrite newer state after a reset. Turning off **Match history on phone** on the watch clears the synced phone copy.
+If **Match history on phone** is enabled on the watch, a snapshot of the watch's match history (including point history and recorded match summary metrics such as average heart rate, maximum heart rate, steps and paused duration) is transferred directly to the paired phone's private local storage via the Wearable Data Layer. Sync state uses revisions and a watch-generation identifier so stale messages cannot re-enable or overwrite newer state after a reset. Turning off **Match history on phone** on the watch clears the synced phone copy.
+
+Sharing a match or exporting the phone history is initiated explicitly by the user through Android's system share sheet or file picker. Padel Score does not upload these files or texts to a developer-operated server and declares no Internet permission in the companion app.
+
+Optional player names entered in the companion are stored locally on the phone and mirrored to the paired watch over the Wearable Data Layer. They are used only to label players on the watch and are not added to shared data or any developer server.
 
 ### Optional health data
 
@@ -212,26 +241,27 @@ app/
 │   │   ├── billing/        # Optional Google Play supporter purchase
 │   │   ├── complications/  # Watch-face complication data source
 │   │   ├── health/         # Health Services recording and phone sync
-│   │   ├── logic/          # Scoring engine and serve calculator
+│   │   ├── logic/          # Scoring engine, pause/correction logic and serve calculator
 │   │   ├── minigame/       # Local Padel Pong minigame
-│   │   ├── model/          # Match configuration and state models
-│   │   ├── presentation/   # Wear OS Compose screens, controllers and chart
-│   │   ├── storage/        # Local match, history and JSON codecs
+│   │   ├── model/          # Match configuration, state and player-name models
+│   │   ├── presentation/   # Wear OS Compose screens, controllers and charts
+│   │   ├── storage/        # Local match, history, settings, names and JSON codecs
 │   │   ├── tiles/          # Wear OS Tile
 │   │   └── vibration/      # Haptic feedback
 │   └── res/
-└── src/test/               # JVM unit tests for scoring, sync, billing and storage codecs
+└── src/test/               # JVM unit tests for scoring, pause, correction, sync, billing and storage codecs
 
 mobile/
 ├── src/main/
 │   ├── java/ch/hygro/padelscore/sync/
-│   │   └──                 # Wearable workout/history listeners, Health Connect importer, charts and UI
+│   │   └──                 # Wearable workout/history/name sync, Health Connect importer, sharing, export, charts and UI
 │   └── res/
-└── src/test/               # JVM unit tests for the sync protocol and match-history parser
+└── src/test/               # JVM unit tests for the sync protocol, match-history parser and player-name handling
 
 docs/
+├── index.html              # GitHub Pages product page
 ├── privacy-policy.md       # Privacy policy
-└── screenshots/            # Store and README screenshots
+└── screenshots/            # Store, README and website screenshots
 ```
 
 ---

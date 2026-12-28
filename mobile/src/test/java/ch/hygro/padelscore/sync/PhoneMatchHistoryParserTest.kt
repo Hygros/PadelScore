@@ -56,10 +56,16 @@ class PhoneMatchHistoryParserTest {
 
         val (hours, minutes) = PhoneMatchHistoryParser.durationHoursAndMinutes(
             entry.startedAtEpochMillis,
-            entry.finishedAtEpochMillis
+            entry.finishedAtEpochMillis,
+            entry.pausedDurationMillis
         )
         assertEquals(1L, hours)
         assertEquals(15L, minutes)
+        assertEquals(0L, PhoneMatchHistoryParser.durationHoursAndMinutes(
+            entry.startedAtEpochMillis,
+            entry.finishedAtEpochMillis,
+            900_000L
+        ).second)
     }
 
     @Test
