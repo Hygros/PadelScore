@@ -174,11 +174,25 @@ The exact release asset names may include the application version and Android `v
 
 ### Google Play closed test
 
-Padel Score may also be available through a Google Play closed test:
+Testers wanted. Padel Score may also be available through a Google Play closed test:
 
-1. Join the [Padel Score Testers group](https://groups.google.com/g/padel-score-testers).
-2. Open the [Google Play testing invitation](https://play.google.com/apps/testing/ch.hygro.padelscore).
+1. Join the [Padel Score Testers group](https://groups.google.com/g/padel-score-testers) with the Google account used on your watch. Installation steps and feedback details are posted in the group.
+2. Open the [Google Play testing invitation](https://play.google.com/apps/testing/ch.hygro.padelscore) with the same Google account.
 3. Install Padel Score through Google Play on a compatible Wear OS watch.
+
+<p align="center">
+  <a href="https://groups.google.com/g/padel-score-testers">
+    <img src="docs/assets/qr-testers-group.png" width="140" height="140" alt="QR code to join the Padel Score Testers group">
+  </a>
+  &nbsp;&nbsp;
+  <a href="https://play.google.com/apps/testing/ch.hygro.padelscore">
+    <img src="docs/assets/qr-play-test.png" width="140" height="140" alt="QR code to open the Google Play testing invitation">
+  </a>
+</p>
+
+<p align="center">
+  <sub><b>1. Join the tester group</b> &nbsp;•&nbsp; <b>2. Open the Play invitation</b></sub>
+</p>
 
 Access and availability are controlled by Google Play and may depend on the tester account, country, device compatibility and active testing track.
 
